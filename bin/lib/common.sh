@@ -33,6 +33,9 @@ load_config() {
   done
   [[ "${DEPLOY_PATH}" =~ ^/[A-Za-z0-9._/-]+$ ]] || die "DEPLOY_PATH inválido: ${DEPLOY_PATH}"
   [[ "${KEEP_RELEASES}" =~ ^[0-9]+$ && "${KEEP_RELEASES}" -ge 2 ]] || die "KEEP_RELEASES debe ser >= 2"
+  # Una sola ruta o comando, sin espacios ni argumentos. Para un .phar, dale
+  # permisos de ejecución (chmod +x) y pon su ruta.
+  [[ "${WP_CLI}" =~ ^[A-Za-z0-9._/-]+$ ]] || die "WP_CLI inválido: '${WP_CLI}' (una sola ruta, sin espacios)"
 
   SITE_URL="${SITE_URL%/}"
   # shellcheck disable=SC2206 # SSH_OPTS se parte en palabras a propósito
@@ -45,9 +48,13 @@ load_config() {
 remote() {
   local script="$1"
   shift
+  # ssh une los argumentos en una cadena que el shell remoto vuelve a partir:
+  # se escapan uno a uno para que lleguen intactos como $1, $2…
+  local args=""
+  (($# == 0)) || args="$(printf '%q ' "$@")"
   # El script va en una función: bash la analiza entera antes de ejecutarla, así
   # que ningún comando remoto puede "comerse" el resto del script desde stdin.
-  "${SSH[@]}" bash -s -- "$@" <<<"set -euo pipefail
+  "${SSH[@]}" "bash -s -- ${args}" <<<"set -euo pipefail
 __main() {
 ${script}
 }

@@ -14,8 +14,10 @@ if (! defined('ABSPATH')) {
 
 /*
  * XML-RPC y pingbacks
- * xmlrpc.php responde 403. Reactivar (p. ej. para Jetpack) con:
- * add_filter('foundry_xmlrpc', '__return_true');  (desde otro mu-plugin)
+ * xmlrpc.php responde 403. Reactivar (p. ej. para Jetpack) exige DOS cambios:
+ *   1. add_filter('foundry_xmlrpc', '__return_true');  (desde otro mu-plugin)
+ *   2. En producción, quitar los `location ... xmlrpc.php { deny all; }` del vhost
+ *      de nginx (deploy/server/nginx-site.conf), que cortan la petición antes de PHP.
  */
 add_action('muplugins_loaded', static function (): void {
     if (defined('XMLRPC_REQUEST') && XMLRPC_REQUEST && ! apply_filters('foundry_xmlrpc', false)) {
@@ -43,14 +45,18 @@ add_filter('bloginfo_url', static function (string $output, string $show): strin
 /*
  * Enumeración de usuarios
  */
+const FOUNDRY_USERS_ROUTE = '#^/wp/v2/users(/|$)#';
+
 // REST: los endpoints de usuarios exigen sesión.
+// - rest_endpoints: los quita también para peticiones internas (rest_do_request).
+// - rest_authentication_errors: devuelve 401 (y no 404) en peticiones HTTP.
 add_filter('rest_endpoints', static function (array $endpoints): array {
     if (is_user_logged_in()) {
         return $endpoints;
     }
 
     foreach (array_keys($endpoints) as $route) {
-        if (preg_match('#^/wp/v2/users(/|$)#', $route)) {
+        if (preg_match(FOUNDRY_USERS_ROUTE, $route)) {
             unset($endpoints[$route]);
         }
     }
@@ -64,7 +70,7 @@ add_filter('rest_authentication_errors', static function ($result) {
     }
 
     $route = $GLOBALS['wp']->query_vars['rest_route'] ?? '';
-    if (preg_match('#^/wp/v2/users(/|$)#', (string) $route)) {
+    if (preg_match(FOUNDRY_USERS_ROUTE, (string) $route)) {
         return new WP_Error('rest_forbidden', __('Sorry, you are not allowed to do that.'), ['status' => 401]);
     }
 
@@ -119,6 +125,10 @@ add_filter('wp_is_application_passwords_available', static fn(): bool => (bool) 
 
 /*
  * Cabeceras de seguridad básicas (HSTS y CSP van en el servidor web).
+ * En producción las envía nginx en todas las respuestas, también las estáticas,
+ * y oculta estas con fastcgi_hide_header para que no se dupliquen. Aquí cubren
+ * DDEV, CI y servidores sin la plantilla. Si cambias una política, cámbiala
+ * también en deploy/server/nginx-site.conf.
  */
 add_action('send_headers', 'foundry_security_headers');
 add_action('login_init', 'foundry_security_headers');
