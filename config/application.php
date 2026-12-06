@@ -151,7 +151,10 @@ Config::define('DISALLOW_FILE_EDIT', true);
 Config::define('DISALLOW_FILE_MODS', true);
 
 // Limit the number of post revisions
-Config::define('WP_POST_REVISIONS', env('WP_POST_REVISIONS') ?? true);
+Config::define('WP_POST_REVISIONS', env('WP_POST_REVISIONS') ?? 10);
+
+// Admin y login solo por HTTPS (development lo desactiva)
+Config::define('FORCE_SSL_ADMIN', env('FORCE_SSL_ADMIN') ?? true);
 
 // Disable script concatenation
 Config::define('CONCATENATE_SCRIPTS', false);

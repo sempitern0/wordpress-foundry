@@ -36,11 +36,15 @@
     "roots/wordpress": "7.1.5",
     "roots/wp-config": "^1.0",
     "vlucas/phpdotenv": "^5.0",
+    "wp-plugin/fluent-smtp": "^2.4",
+    "wp-plugin/limit-login-attempts-reloaded": "^3.4",
+    "wp-plugin/two-factor": "^0.17",
     "wp-theme/twentytwentyfive": "^1.0"
   },
   "require-dev": {
     "laravel/pint": "^1.0",
-    "pestphp/pest": "^4.0"
+    "pestphp/pest": "^4.0",
+    "wp-plugin/query-monitor": "^4.1"
   },
   "config": {
     "optimize-autoloader": true,
@@ -57,7 +61,9 @@
   "extra": {
     "installer-paths": {
       "web/app/mu-plugins/{$name}/": [
-        "type:wordpress-muplugin"
+        "type:wordpress-muplugin",
+        "wp-plugin/two-factor",
+        "wp-plugin/limit-login-attempts-reloaded"
       ],
       "web/app/plugins/{$name}/": [
         "type:wordpress-plugin"

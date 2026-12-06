@@ -1,0 +1,137 @@
+<?php
+
+/**
+ * Plugin Name:  Foundry Hardening
+ * Description:  Endurecimiento base: XML-RPC, enumeración de usuarios, versión, login y cabeceras.
+ * Version:      1.0.0
+ * Author:       sempitern0
+ * License:      MIT
+ */
+
+if (! defined('ABSPATH')) {
+    exit;
+}
+
+/*
+ * XML-RPC y pingbacks
+ * xmlrpc.php responde 403. Reactivar (p. ej. para Jetpack) con:
+ * add_filter('foundry_xmlrpc', '__return_true');  (desde otro mu-plugin)
+ */
+add_action('muplugins_loaded', static function (): void {
+    if (defined('XMLRPC_REQUEST') && XMLRPC_REQUEST && ! apply_filters('foundry_xmlrpc', false)) {
+        status_header(403);
+        header('Content-Type: text/plain; charset=utf-8');
+        exit('XML-RPC is disabled.');
+    }
+}, PHP_INT_MAX);
+add_filter('xmlrpc_enabled', '__return_false');
+add_filter('pings_open', '__return_false', PHP_INT_MAX);
+add_filter('xmlrpc_methods', static function (array $methods): array {
+    unset($methods['pingback.ping'], $methods['pingback.extensions.getPingbacks']);
+
+    return $methods;
+});
+add_filter('wp_headers', static function (array $headers): array {
+    unset($headers['X-Pingback']);
+
+    return $headers;
+});
+add_filter('bloginfo_url', static function (string $output, string $show): string {
+    return $show === 'pingback_url' ? '' : $output;
+}, 10, 2);
+
+/*
+ * Enumeración de usuarios
+ */
+// REST: los endpoints de usuarios exigen sesión.
+add_filter('rest_endpoints', static function (array $endpoints): array {
+    if (is_user_logged_in()) {
+        return $endpoints;
+    }
+
+    foreach (array_keys($endpoints) as $route) {
+        if (preg_match('#^/wp/v2/users(/|$)#', $route)) {
+            unset($endpoints[$route]);
+        }
+    }
+
+    return $endpoints;
+});
+
+add_filter('rest_authentication_errors', static function ($result) {
+    if ($result !== null || is_user_logged_in()) {
+        return $result;
+    }
+
+    $route = $GLOBALS['wp']->query_vars['rest_route'] ?? '';
+    if (preg_match('#^/wp/v2/users(/|$)#', (string) $route)) {
+        return new WP_Error('rest_forbidden', __('Sorry, you are not allowed to do that.'), ['status' => 401]);
+    }
+
+    return $result;
+});
+
+// ?author=N no debe redirigir a /author/<usuario>/, y los archivos de autor
+// (que exponen el nombre de usuario) se desactivan para visitantes.
+// Reactivar archivos de autor con: add_filter('foundry_author_archives', '__return_true');
+add_action('template_redirect', static function (): void {
+    if (is_user_logged_in()) {
+        return;
+    }
+
+    $by_id = isset($_GET['author']);
+    $archive = is_author() && ! apply_filters('foundry_author_archives', false);
+
+    if ($by_id || $archive) {
+        wp_safe_redirect(home_url('/'), 301);
+        exit;
+    }
+}, 0);
+
+add_filter('redirect_canonical', static function ($redirect, $requested) {
+    if (! is_user_logged_in() && preg_match('/[?&]author=/i', (string) $requested)) {
+        return false;
+    }
+
+    return $redirect;
+}, 10, 2);
+
+// Los sitemaps no publican usuarios.
+add_filter('wp_sitemaps_add_provider', static function ($provider, string $name) {
+    return $name === 'users' ? false : $provider;
+}, 10, 2);
+
+/*
+ * Versión de WordPress
+ */
+remove_action('wp_head', 'wp_generator');
+add_filter('the_generator', '__return_empty_string');
+
+/*
+ * Login
+ */
+add_filter('login_errors', static fn(): string => __('Incorrect username or password.'));
+
+/*
+ * Contraseñas de aplicación (reactivar con: add_filter('foundry_application_passwords', '__return_true');)
+ */
+add_filter('wp_is_application_passwords_available', static fn(): bool => (bool) apply_filters('foundry_application_passwords', false));
+
+/*
+ * Cabeceras de seguridad básicas (HSTS y CSP van en el servidor web).
+ */
+add_action('send_headers', 'foundry_security_headers');
+add_action('login_init', 'foundry_security_headers');
+add_action('admin_init', 'foundry_security_headers');
+
+function foundry_security_headers(): void
+{
+    if (headers_sent()) {
+        return;
+    }
+
+    header('X-Content-Type-Options: nosniff');
+    header('X-Frame-Options: SAMEORIGIN');
+    header('Referrer-Policy: strict-origin-when-cross-origin');
+    header('Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()');
+}

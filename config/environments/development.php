@@ -15,8 +15,8 @@ Config::define('WP_DEBUG_LOG', env('WP_DEBUG_LOG') ?? true);
 Config::define('WP_DISABLE_FATAL_ERROR_HANDLER', true);
 Config::define('SCRIPT_DEBUG', true);
 Config::define('DISALLOW_INDEXING', true);
+Config::define('FORCE_SSL_ADMIN', false);
 
 ini_set('display_errors', '1');
 
-// Enable plugin and theme updates and installation from the admin
-Config::define('DISALLOW_FILE_MODS', false);
+// DISALLOW_FILE_MODS se mantiene en true (application.php): todo pasa por Composer.
