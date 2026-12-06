@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+#
+# Vuelve a una release anterior.
+#
+#   bin/rollback <entorno>            la release inmediatamente anterior a current
+#   bin/rollback <entorno> <release>  una release concreta (ver: bin/rollback <entorno> --list)
+
+# shellcheck disable=SC2016 # los scripts remotos se expanden en el servidor
+set -euo pipefail
+# shellcheck source=bin/lib/common.sh
+source "$(dirname "$0")/lib/common.sh"
+
+load_config "${1:-}"
+target="${2:-}"
+
+listing="$(remote '
+cd "$1"
+cur="$(basename "$(readlink current 2>/dev/null)" 2>/dev/null || true)"
+for r in $(ls -1 releases | sort); do
+  if [[ "$r" == "$cur" ]]; then echo "* $r"; else echo "  $r"; fi
+done
+' "${DEPLOY_PATH}")"
+
+if [[ "${target}" == "--list" ]]; then
+  echo "${listing}"
+  exit 0
+fi
+
+current="$(sed -n 's/^\* //p' <<<"${listing}")"
+[[ -n "${current}" ]] || die "current no apunta a ninguna release"
+
+mapfile -t releases < <(cut -c3- <<<"${listing}")
+
+if [[ -z "${target}" ]]; then
+  for i in "${!releases[@]}"; do
+    if [[ "${releases[$i]}" == "${current}" ]]; then
+      ((i > 0)) || die "No hay release anterior a ${current}"
+      target="${releases[$((i - 1))]}"
+    fi
+  done
+else
+  grep -qx -- "${target}" < <(printf '%s\n' "${releases[@]}") || die "No existe la release ${target}"
+fi
+
+say "Rollback: ${current} -> ${target}"
+remote "${REMOTE_SWITCH}" "${DEPLOY_PATH}" "${target}"
+
+if SMOKE_SKIP_LOGIN=1 "${ROOT}/.github/scripts/smoke.sh" "${SITE_URL}"; then
+  say "current -> releases/${target}"
+else
+  warn "La web no pasa el health check con ${target}. Revisa, o vuelve con: bin/rollback ${1} ${current}"
+  exit 1
+fi

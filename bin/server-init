@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+#
+# Prepara la estructura de despliegue en el servidor. Solo crea, nunca borra.
+#
+#   bin/server-init <entorno>
+#
+# Crea DEPLOY_PATH/{releases,shared/uploads} y, si no existe, shared/.env a
+# partir de deploy/server/env.production con salts nuevas (generadas aquí y
+# enviadas por SSH, sin escribirlas en disco local).
+
+# shellcheck disable=SC2016 # los scripts remotos se expanden en el servidor
+set -euo pipefail
+# shellcheck source=bin/lib/common.sh
+source "$(dirname "$0")/lib/common.sh"
+
+load_config "${1:-}"
+
+say "Comprobando el servidor ${DEPLOY_USER}@${DEPLOY_HOST}"
+remote '
+wp="$1"
+printf "  %-8s %s\n" "php" "$(php -r "echo PHP_VERSION;" 2>/dev/null || echo "NO ENCONTRADO")"
+printf "  %-8s %s\n" "wp-cli" "$("$wp" --version 2>/dev/null || echo "NO ENCONTRADO")"
+printf "  %-8s %s\n" "rsync" "$(rsync --version 2>/dev/null | sed -n 1p)"
+' "${WP_CLI}"
+
+say "Creando ${DEPLOY_PATH}/{releases,shared/uploads}"
+remote 'mkdir -p "$1/releases" "$1/shared/uploads"' "${DEPLOY_PATH}"
+
+if remote '[[ -f "$1/shared/.env" ]]' "${DEPLOY_PATH}"; then
+  say "shared/.env ya existe: no se toca"
+else
+  say "Creando shared/.env (rellena DB_* y WP_HOME en el servidor)"
+  env_content="$(sed "s|^WP_HOME=.*|WP_HOME='${SITE_URL}'|" "${ROOT}/deploy/server/env.production")"
+  while grep -q "'generateme'" <<<"${env_content}"; do
+    env_content="$(sed "0,/'generateme'/s||'$(openssl rand -hex 32)'|" <<<"${env_content}")"
+  done
+  "${SSH[@]}" "umask 027 && cat > '${DEPLOY_PATH}/shared/.env'" <<<"${env_content}"
+fi
+
+cat <<EOF
+
+Siguiente paso (en el servidor, como root): permisos para el usuario del sitio.
+Ver "Preparar el VPS" en deploy/README.md. Después:
+
+  bin/deploy ${1}
+EOF

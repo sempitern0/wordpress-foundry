@@ -1,0 +1,15 @@
+# Lo que no viaja al servidor en cada release.
+/.ddev/
+/.github/
+/bin/
+/deploy/
+/tests/
+/phpunit.xml.dist
+/pint.json
+/README.md
+/.env
+/.env.*
+/auth.json
+/web/app/uploads/
+/web/app/cache/
+/web/.htaccess

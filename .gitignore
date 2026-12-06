@@ -32,3 +32,6 @@ phpunit.xml
 
 # WP-CLI
 wp-cli.local.yml
+
+# Build temporal de bin/deploy
+/.deploy/

@@ -141,6 +141,20 @@ Las acciones van fijadas por SHA y Dependabot las actualiza cada semana.
 
 Ejecutado en local, el smoke test cuenta un intento de login fallido. Si lo lanzas muchas veces seguidas, Limit Login puede bloquearte; se arregla con `ddev wp option delete limit_login_lockouts`.
 
+## Despliegue
+
+Despliegue atómico por rsync a un VPS (`releases/` + `current`), con comprobación previa, health check y vuelta atrás automática:
+
+```bash
+bin/deploy production
+```
+
+```bash
+bin/rollback production
+```
+
+Configuración en `deploy/production.conf`. Preparar el VPS y detalles: [deploy/README.md](deploy/README.md).
+
 ## Estructura
 
 ```
@@ -150,6 +164,8 @@ web/app/                   equivalente a wp-content: mu-plugins, plugins, themes
 web/wp/                    núcleo de WordPress (lo instala Composer, no se versiona)
 .ddev/                     configuración de DDEV y el comando `ddev setup`
 .github/                   CI (workflow, smoke test, Dependabot)
+bin/                       deploy, rollback y server-init
+deploy/                    configuración por entorno y plantillas del servidor
 .env                       credenciales y URLs del entorno (no se versiona)
 ```
 
@@ -161,7 +177,7 @@ Tampoco se versionan `vendor/`, `web/app/uploads/*` ni los plugins y temas insta
 2. ✅ mu-plugin de hardening y plugins base por Composer
 3. ✅ CI con GitHub Actions (build, smoke test y `composer audit`)
    - 3b. Escaneo de vulnerabilidades de WordPress y plugins (pendiente de clave de API)
-4. Despliegue atómico por rsync a VPS (`releases/` + `current`)
+4. ✅ Despliegue atómico por rsync a VPS (`releases/` + `current`)
 5. Copias de seguridad con restic
 
 ## Licencia

@@ -1,0 +1,4 @@
+# wp-cron por cron del sistema (requiere DISABLE_WP_CRON=true en shared/.env).
+# Sustituye __DEPLOY_PATH__ y __SITE_USER__ y copia a /etc/cron.d/<sitio>:
+#   sudo cp cron /etc/cron.d/<sitio> && sudo chmod 644 /etc/cron.d/<sitio>
+*/5 * * * * __SITE_USER__ cd __DEPLOY_PATH__/current && wp cron event run --due-now --quiet >/dev/null 2>&1

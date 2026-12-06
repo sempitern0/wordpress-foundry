@@ -4,6 +4,9 @@
 #
 #   Uso: .github/scripts/smoke.sh <url-base>
 #   Local (DDEV): .github/scripts/smoke.sh "$(ddev exec printenv DDEV_PRIMARY_URL | tr -d '\r')"
+#
+#   SMOKE_SKIP_LOGIN=1 omite la prueba de login fallido (bin/deploy la omite para
+#   no sumar intentos a Limit Login Attempts en producción).
 
 set -uo pipefail
 
@@ -47,12 +50,16 @@ done
 post_headers="$("${CURL[@]}" -L -D - -o /dev/null "${BASE}/?p=1" | tr -d '\r' | tr '[:upper:]' '[:lower:]')"
 if grep -q '^x-pingback:' <<<"${post_headers}"; then fail "Sin cabecera x-pingback"; else pass "Sin cabecera x-pingback"; fi
 
-login_html="$("${CURL[@]}" -b 'wordpress_test_cookie=WP%20Cookie%20check' \
-  -d 'log=smoke-no-existe&pwd=x&wp-submit=Log+In&testcookie=1' "${BASE}/wp/wp-login.php")"
-if grep -q 'Incorrect username or password.' <<<"${login_html}" && ! grep -qi 'is not registered' <<<"${login_html}"; then
-  pass "Error de login genérico"
+if [[ "${SMOKE_SKIP_LOGIN:-0}" == "1" ]]; then
+  echo "  - Error de login genérico (omitido)"
 else
-  fail "Error de login genérico"
+  login_html="$("${CURL[@]}" -b 'wordpress_test_cookie=WP%20Cookie%20check' \
+    -d 'log=smoke-no-existe&pwd=x&wp-submit=Log+In&testcookie=1' "${BASE}/wp/wp-login.php")"
+  if grep -q 'Incorrect username or password.' <<<"${login_html}" && ! grep -qi 'is not registered' <<<"${login_html}"; then
+    pass "Error de login genérico"
+  else
+    fail "Error de login genérico"
+  fi
 fi
 
 echo

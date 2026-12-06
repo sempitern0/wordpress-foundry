@@ -1,0 +1,65 @@
+# shellcheck shell=bash
+# shellcheck disable=SC2034,SC2153 # variables usadas por los scripts que cargan este fichero
+# Funciones compartidas por bin/deploy, bin/rollback y bin/server-init.
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+
+say()  { printf '\n\033[1;32m==> %s\033[0m\n' "$*"; }
+warn() { printf '\033[1;33m!! %s\033[0m\n' "$*" >&2; }
+die()  { printf '\033[1;31mxx %s\033[0m\n' "$*" >&2; exit 1; }
+
+# load_config <entorno|ruta.conf>
+# Carga deploy/<entorno>.conf (o el fichero indicado) y prepara SSH/RSYNC_RSH.
+load_config() {
+  local target="${1:-}"
+  [[ -n "${target}" ]] || die "Indica el entorno, p. ej.: $(basename "$0") production"
+
+  local conf
+  if [[ -f "${target}" ]]; then
+    conf="${target}"
+  else
+    conf="${ROOT}/deploy/${target}.conf"
+  fi
+  [[ -f "${conf}" ]] || die "No existe ${conf}"
+
+  DEPLOY_PORT="22" KEEP_RELEASES="5" WP_CLI="wp" SSH_OPTS=""
+  # shellcheck source=/dev/null
+  source "${conf}"
+
+  local var
+  for var in DEPLOY_HOST DEPLOY_USER DEPLOY_PATH SITE_URL; do
+    [[ -n "${!var:-}" ]] || die "${conf}: falta ${var}"
+    [[ "${!var}" != *CHANGE_ME* ]] || die "${conf}: ${var} sigue con CHANGE_ME"
+  done
+  [[ "${DEPLOY_PATH}" =~ ^/[A-Za-z0-9._/-]+$ ]] || die "DEPLOY_PATH inválido: ${DEPLOY_PATH}"
+  [[ "${KEEP_RELEASES}" =~ ^[0-9]+$ && "${KEEP_RELEASES}" -ge 2 ]] || die "KEEP_RELEASES debe ser >= 2"
+
+  SITE_URL="${SITE_URL%/}"
+  # shellcheck disable=SC2206 # SSH_OPTS se parte en palabras a propósito
+  SSH=(ssh -p "${DEPLOY_PORT}" -o BatchMode=yes ${SSH_OPTS} "${DEPLOY_USER}@${DEPLOY_HOST}")
+  RSYNC_RSH="ssh -p ${DEPLOY_PORT} -o BatchMode=yes ${SSH_OPTS}"
+  export RSYNC_RSH
+}
+
+# remote <script> [args...]: ejecuta un script bash en el servidor.
+remote() {
+  local script="$1"
+  shift
+  # El script va en una función: bash la analiza entera antes de ejecutarla, así
+  # que ningún comando remoto puede "comerse" el resto del script desde stdin.
+  "${SSH[@]}" bash -s -- "$@" <<<"set -euo pipefail
+__main() {
+${script}
+}
+__main \"\$@\" </dev/null"
+}
+
+# Script remoto: apunta current a releases/<id> de forma atómica.
+# shellcheck disable=SC2016 # se expande en el servidor
+REMOTE_SWITCH='
+path="$1"; id="$2"
+cd "$path"
+[[ -d "releases/$id" ]] || { echo "No existe releases/$id" >&2; exit 1; }
+ln -sfn "releases/$id" current.tmp
+mv -Tf current.tmp current
+'
