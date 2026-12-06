@@ -94,6 +94,8 @@ sudo systemctl restart docker
 | Cambiar la contraseña de admin | `ddev wp user update admin --user_pass=<nueva>` |
 | Exportar / importar BD | `ddev export-db -f db.sql.gz` / `ddev import-db -f db.sql.gz` |
 | Lint / tests | `ddev composer lint` / `ddev composer test` |
+| Auditoría de dependencias | `ddev composer audit` |
+| Smoke test del hardening | `.github/scripts/smoke.sh "$(ddev exec printenv DDEV_PRIMARY_URL \| tr -d '\r')"` |
 | Borrar el entorno local (BD incluida) | `ddev delete -O` |
 
 Los `<slug>` son los mismos que en wordpress.org; por ejemplo, `wp-plugin/wordpress-seo`.
@@ -126,6 +128,19 @@ Un plugin queda **siempre activo** (el cliente no puede desactivarlo) si lo aña
 
 > En local todas las peticiones pasan por el router de DDEV, así que todas llegan con la misma IP. Si te bloquea Limit Login, ejecuta `ddev wp option delete limit_login_lockouts`.
 
+## CI (GitHub Actions)
+
+`.github/workflows/ci.yml` se ejecuta en cada pull request, en cada push a `main`, los lunes a las 06:00 UTC y a mano:
+
+- **build**: valida `composer.json`, instala, pasa lint (Pint) y tests (Pest), ejecuta `composer audit` y hace un build de producción (`--no-dev`).
+- **smoke**: monta WordPress con MariaDB en modo `staging` y lanza `.github/scripts/smoke.sh`, que comprueba el hardening (XML-RPC, enumeración de usuarios, cabeceras…).
+
+Las acciones van fijadas por SHA y Dependabot las actualiza cada semana.
+
+> ⚠️ `composer audit` **no cubre WordPress ni los plugins**: `repo.wp-packages.org` no publica avisos de seguridad. Solo revisa las librerías PHP. Mientras no haya un escaneo específico, revisa los avisos de los plugins a mano (por ejemplo en wordfence.com/threat-intel).
+
+Ejecutado en local, el smoke test cuenta un intento de login fallido. Si lo lanzas muchas veces seguidas, Limit Login puede bloquearte; se arregla con `ddev wp option delete limit_login_lockouts`.
+
 ## Estructura
 
 ```
@@ -134,6 +149,7 @@ config/environments/       ajustes por WP_ENV (development, staging)
 web/app/                   equivalente a wp-content: mu-plugins, plugins, themes, uploads
 web/wp/                    núcleo de WordPress (lo instala Composer, no se versiona)
 .ddev/                     configuración de DDEV y el comando `ddev setup`
+.github/                   CI (workflow, smoke test, Dependabot)
 .env                       credenciales y URLs del entorno (no se versiona)
 ```
 
@@ -143,7 +159,8 @@ Tampoco se versionan `vendor/`, `web/app/uploads/*` ni los plugins y temas insta
 
 1. ✅ Esqueleto Bedrock + DDEV
 2. ✅ mu-plugin de hardening y plugins base por Composer
-3. CI con GitHub Actions (build y `composer audit`)
+3. ✅ CI con GitHub Actions (build, smoke test y `composer audit`)
+   - 3b. Escaneo de vulnerabilidades de WordPress y plugins (pendiente de clave de API)
 4. Despliegue atómico por rsync a VPS (`releases/` + `current`)
 5. Copias de seguridad con restic
 

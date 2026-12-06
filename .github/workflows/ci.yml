@@ -1,0 +1,161 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # Lunes 06:00 UTC: detecta vulnerabilidades nuevas aunque no haya cambios.
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Mantener alineado con php_version de .ddev/config.yaml
+  PHP_VERSION: '8.4'
+  COMPOSER_NO_INTERACTION: '1'
+
+jobs:
+  build:
+    name: Build, lint, test y audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          tools: composer:v2
+          coverage: none
+
+      - name: Directorio de caché de Composer
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-
+
+      - name: Validar composer.json
+        run: composer validate --no-check-publish
+
+      - name: Instalar dependencias
+        run: composer install --prefer-dist --no-progress
+
+      - name: Lint (Pint)
+        run: composer lint
+
+      - name: Tests (Pest)
+        run: composer test
+
+      - name: Auditoría de seguridad
+        run: composer audit --locked
+
+      - name: Build de producción
+        run: |
+          composer install --prefer-dist --no-progress --no-dev --optimize-autoloader
+          test -f web/wp/wp-settings.php || { echo "::error::Falta el núcleo de WordPress"; exit 1; }
+          test ! -e web/app/plugins/query-monitor || { echo "::error::query-monitor (dev) en el build de producción"; exit 1; }
+
+  smoke:
+    name: Smoke test (WordPress + hardening)
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      db:
+        image: mariadb:11.8
+        env:
+          MARIADB_DATABASE: wordpress
+          MARIADB_USER: wordpress
+          MARIADB_PASSWORD: wordpress
+          MARIADB_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      SITE_URL: http://127.0.0.1:8080
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          extensions: mysqli
+          tools: composer:v2, wp-cli
+          coverage: none
+
+      - name: Directorio de caché de Composer
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-
+
+      - name: Build de producción
+        run: composer install --prefer-dist --no-progress --no-dev --optimize-autoloader
+
+      - name: Crear .env (staging = configuración de producción sin indexación)
+        run: |
+          cp .env.example .env
+          sed -i \
+            -e "s|^DB_NAME=.*|DB_NAME='wordpress'|" \
+            -e "s|^DB_USER=.*|DB_USER='wordpress'|" \
+            -e "s|^DB_PASSWORD=.*|DB_PASSWORD='wordpress'|" \
+            -e "s|^DB_HOST=.*|DB_HOST='127.0.0.1'|" \
+            -e "s|^WP_ENV=.*|WP_ENV='staging'|" \
+            -e "s|^WP_HOME=.*|WP_HOME='${SITE_URL}'|" \
+            .env
+          # El servidor de pruebas es HTTP.
+          echo "FORCE_SSL_ADMIN=false" >> .env
+          while grep -q "'generateme'" .env; do
+            sed -i "0,/'generateme'/s||'$(openssl rand -hex 32)'|" .env
+          done
+
+      - name: Instalar WordPress
+        run: |
+          wp core install --url="$SITE_URL" --title=CI --admin_user=admin \
+            --admin_password="$(openssl rand -hex 16)" --admin_email=admin@example.com --skip-email
+          wp plugin activate --all
+          wp plugin list --fields=name,status
+          for p in foundry-hardening two-factor limit-login-attempts-reloaded; do
+            wp plugin list --status=must-use --field=name | grep -qx "$p" \
+              || { echo "::error::mu-plugin $p no cargado"; exit 1; }
+          done
+
+      - name: Arrancar servidor
+        run: |
+          wp server --host=127.0.0.1 --port=8080 > /tmp/server.log 2>&1 &
+          for _ in $(seq 1 30); do
+            curl -s -o /dev/null "$SITE_URL/" && exit 0
+            sleep 1
+          done
+          cat /tmp/server.log
+          exit 1
+
+      - name: Smoke test
+        run: .github/scripts/smoke.sh "$SITE_URL"
+
+      - name: Log del servidor
+        if: failure()
+        run: cat /tmp/server.log
