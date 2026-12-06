@@ -18,7 +18,7 @@ cd mi-cliente && ddev setup
 1. Pone al proyecto DDEV el nombre de la carpeta, así que la web queda en `https://mi-cliente.ddev.site`.
 2. Crea `.env` con salts aleatorias, si no existe.
 3. Arranca los contenedores y ejecuta `composer install`.
-4. Instala WordPress, si no está instalado: usuario `admin` con una contraseña aleatoria que se muestra en pantalla, zona horaria Madrid y enlaces permanentes `/%postname%/`.
+4. Instala WordPress, si no está instalado: usuario `admin` con una contraseña aleatoria que se muestra en pantalla, zona horaria Madrid, enlaces permanentes `/%postname%/` y todos los plugins activados.
 5. Abre el panel de administración.
 
 Para que sea el repo del cliente, apúntalo a su propio remoto:
@@ -98,6 +98,34 @@ sudo systemctl restart docker
 
 Los `<slug>` son los mismos que en wordpress.org; por ejemplo, `wp-plugin/wordpress-seo`.
 
+## Qué trae de serie
+
+**Seguridad (mu-plugin `foundry-hardening.php`, siempre activo)**
+
+- `xmlrpc.php` responde 403 y no hay pingbacks.
+- No se pueden sacar los nombres de usuario: `/wp-json/wp/v2/users` exige sesión, `?author=N` no redirige, los archivos de autor están desactivados para visitantes y los usuarios no aparecen en el sitemap.
+- No se muestra la versión de WordPress.
+- El login da un error genérico, sin decir si el usuario existe.
+- Contraseñas de aplicación desactivadas.
+- Cabeceras `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` y `Permissions-Policy`.
+- Nadie puede instalar ni editar plugins o temas desde el panel, tampoco en local (`DISALLOW_FILE_MODS`, `DISALLOW_FILE_EDIT`).
+- Admin solo por HTTPS en producción (`FORCE_SSL_ADMIN`) y máximo 10 revisiones por entrada.
+
+Para reactivar algo en un cliente concreto, crea un mu-plugin propio (`web/app/mu-plugins/cliente.php`) con el filtro que toque: `foundry_xmlrpc`, `foundry_author_archives` o `foundry_application_passwords`. Por ejemplo, `add_filter('foundry_xmlrpc', '__return_true');`.
+
+**Plugins**
+
+| Plugin | Para qué | Carga |
+| --- | --- | --- |
+| Two Factor | 2FA (TOTP, email, códigos de respaldo), en el perfil de cada usuario | siempre activo (mu-plugin) |
+| Limit Login Attempts Reloaded | bloquea IPs tras varios logins fallidos | siempre activo (mu-plugin) |
+| FluentSMTP | envío de correo por SMTP o API | plugin normal |
+| Query Monitor | depuración | solo en local (`require-dev`) |
+
+Un plugin queda **siempre activo** (el cliente no puede desactivarlo) si lo añades a la lista de `extra.installer-paths."web/app/mu-plugins/{$name}/"` en `composer.json` antes de instalarlo con `composer require`. Si ya estaba instalado, después ejecuta `ddev composer reinstall wp-plugin/<slug>`.
+
+> En local todas las peticiones pasan por el router de DDEV, así que todas llegan con la misma IP. Si te bloquea Limit Login, ejecuta `ddev wp option delete limit_login_lockouts`.
+
 ## Estructura
 
 ```
@@ -114,7 +142,7 @@ Tampoco se versionan `vendor/`, `web/app/uploads/*` ni los plugins y temas insta
 ## Hoja de ruta
 
 1. ✅ Esqueleto Bedrock + DDEV
-2. mu-plugin de hardening y plugins base por Composer
+2. ✅ mu-plugin de hardening y plugins base por Composer
 3. CI con GitHub Actions (build y `composer audit`)
 4. Despliegue atómico por rsync a VPS (`releases/` + `current`)
 5. Copias de seguridad con restic

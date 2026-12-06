@@ -5,5 +5,9 @@
     "web/app/mu-plugins/bedrock-disallow-indexing",
     "web/app/plugins",
     "web/app/themes/twentytwentyfive"
+  ],
+  "notPath": [
+    "#^web/app/mu-plugins/[^/]+/#",
+    "web/wp-config-ddev.php"
   ]
 }
