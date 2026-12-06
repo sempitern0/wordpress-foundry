@@ -1,0 +1,124 @@
+# wordpress-foundry
+
+Plantilla base para webs WordPress de clientes, con [Bedrock](https://roots.io/bedrock/) y [DDEV](https://ddev.com/) sobre WSL2.
+
+- **Un repo por cliente**, creado a partir de esta plantilla.
+- WordPress, plugins y temas se instalan **con Composer**. El cliente edita contenido, pero no instala código (`DISALLOW_FILE_MODS`).
+- La configuración de cada entorno vive en `.env`, que nunca se versiona.
+
+## Empezar un proyecto
+
+```bash
+git clone git@github.com:sempitern0/wordpress-foundry.git mi-cliente
+cd mi-cliente && ddev setup
+```
+
+`ddev setup` lo hace todo y se puede repetir sin miedo:
+
+1. Pone al proyecto DDEV el nombre de la carpeta, así que la web queda en `https://mi-cliente.ddev.site`.
+2. Crea `.env` con salts aleatorias, si no existe.
+3. Arranca los contenedores y ejecuta `composer install`.
+4. Instala WordPress, si no está instalado: usuario `admin` con una contraseña aleatoria que se muestra en pantalla, zona horaria Madrid y enlaces permanentes `/%postname%/`.
+5. Abre el panel de administración.
+
+Para que sea el repo del cliente, apúntalo a su propio remoto:
+
+```bash
+git remote set-url origin git@github.com:<usuario>/mi-cliente.git
+```
+
+Si marcas este repo como *Template* en GitHub, también puedes usar **Use this template** y clonar el repo nuevo. El primer paso sigue siendo `ddev setup`.
+
+## Preparar la máquina (una sola vez)
+
+Necesitas WSL2 con Docker Engine y [DDEV](https://ddev.readthedocs.io/en/stable/users/install/ddev-installation/) ≥ 1.25. Clona los repos **dentro** de Linux (`~/…`), nunca en `/mnt/c/…`.
+
+### HTTPS sin avisos (mkcert)
+
+El navegador corre en Windows, así que la autoridad de certificación (CA) se crea allí y se comparte con WSL.
+
+**1. PowerShell en Windows** (normal, no hace falta abrirlo como administrador). Acepta el aviso de seguridad que aparece al ejecutar `mkcert -install`:
+
+```powershell
+winget install FiloSottile.mkcert
+```
+
+Cierra y vuelve a abrir PowerShell para que encuentre `mkcert`, y sigue:
+
+```powershell
+mkcert -install
+```
+
+```powershell
+$env:CAROOT="$(mkcert -CAROOT)"; setx CAROOT $env:CAROOT; If ($Env:WSLENV -notlike "*CAROOT/up:*") { $env:WSLENV="CAROOT/up:$env:WSLENV"; setx WSLENV $Env:WSLENV }
+```
+
+```powershell
+wsl --shutdown
+```
+
+**2. Terminal de WSL**, al volver a abrirla:
+
+```bash
+mkcert -install
+```
+
+```bash
+ddev poweroff && ddev start
+```
+
+Comprueba que `echo $CAROOT` muestra una ruta `/mnt/c/...` y que `ddev describe` lista las URLs `https://`. Si cierras y vuelves a abrir el navegador, debería confiar en ellas.
+
+### Si `ddev start` falla con `Could not resolve host`
+
+Los contenedores no llegan al DNS interno de WSL. Configura uno para Docker:
+
+```bash
+echo '{ "dns": ["1.1.1.1", "8.8.8.8"] }' | sudo tee /etc/docker/daemon.json
+```
+
+```bash
+sudo systemctl restart docker
+```
+
+## Día a día
+
+| Acción | Comando |
+| --- | --- |
+| Arrancar / parar | `ddev start` / `ddev stop` |
+| Abrir web / panel | `ddev launch` / `ddev launch /wp/wp-admin/` |
+| Añadir un plugin | `ddev composer require wp-plugin/<slug>` |
+| Añadir un tema | `ddev composer require wp-theme/<slug>` |
+| Actualizar dependencias | `ddev composer update` |
+| WP-CLI | `ddev wp <comando>` |
+| Cambiar la contraseña de admin | `ddev wp user update admin --user_pass=<nueva>` |
+| Exportar / importar BD | `ddev export-db -f db.sql.gz` / `ddev import-db -f db.sql.gz` |
+| Lint / tests | `ddev composer lint` / `ddev composer test` |
+| Borrar el entorno local (BD incluida) | `ddev delete -O` |
+
+Los `<slug>` son los mismos que en wordpress.org; por ejemplo, `wp-plugin/wordpress-seo`.
+
+## Estructura
+
+```
+config/application.php     configuración base (producción por defecto)
+config/environments/       ajustes por WP_ENV (development, staging)
+web/app/                   equivalente a wp-content: mu-plugins, plugins, themes, uploads
+web/wp/                    núcleo de WordPress (lo instala Composer, no se versiona)
+.ddev/                     configuración de DDEV y el comando `ddev setup`
+.env                       credenciales y URLs del entorno (no se versiona)
+```
+
+Tampoco se versionan `vendor/`, `web/app/uploads/*` ni los plugins y temas instalados por Composer. El tema propio del cliente sí se versiona en `web/app/themes/<tema>/`.
+
+## Hoja de ruta
+
+1. ✅ Esqueleto Bedrock + DDEV
+2. mu-plugin de hardening y plugins base por Composer
+3. CI con GitHub Actions (build y `composer audit`)
+4. Despliegue atómico por rsync a VPS (`releases/` + `current`)
+5. Copias de seguridad con restic
+
+## Licencia
+
+[MIT](LICENSE) © sempitern0. Incluye código de Bedrock, © Roots Software LLC, también bajo MIT ([LICENSE.bedrock.md](LICENSE.bedrock.md)).

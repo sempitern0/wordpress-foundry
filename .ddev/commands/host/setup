@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+
+## Description: Deja el proyecto listo para trabajar: .env, contenedores, Composer y WordPress instalado
+## Usage: setup
+## Example: "ddev setup"
+
+set -euo pipefail
+
+cd "${DDEV_APPROOT}"
+
+say() { printf '\n\033[1;32m==> %s\033[0m\n' "$*"; }
+
+# 1. Nombre del proyecto DDEV = nombre de la carpeta (útil al clonar la plantilla
+#    para un cliente: evita choques de nombre/URL entre proyectos).
+dir_name="$(basename "$PWD" | tr '[:upper:]_. ' '[:lower:]---' | tr -cd 'a-z0-9-')"
+if [[ -n "${dir_name}" && "${dir_name}" != "${DDEV_PROJECT}" ]]; then
+  say "Renombrando el proyecto DDEV: ${DDEV_PROJECT} -> ${dir_name}"
+  ddev config --project-name="${dir_name}"
+fi
+project="${dir_name:-$DDEV_PROJECT}"
+
+# 2. .env con salts aleatorias (solo si no existe).
+if [[ ! -f .env ]]; then
+  say "Creando .env desde .env.example"
+  cp .env.example .env
+  while grep -q "'generateme'" .env; do
+    salt="$(openssl rand -base64 48 | tr -d '\n')"
+    sed -i "0,/'generateme'/s||'${salt}'|" .env
+  done
+  chmod 600 .env
+else
+  say ".env ya existe, no se toca"
+fi
+
+# 3. Contenedores y dependencias.
+say "Arrancando DDEV"
+ddev start
+
+say "Instalando dependencias (composer install)"
+ddev composer install --no-interaction
+
+url="$(ddev exec printenv DDEV_PRIMARY_URL | tr -d '\r')"
+
+# 4. WordPress (solo si aún no está instalado).
+if ddev wp core is-installed >/dev/null 2>&1; then
+  say "WordPress ya estaba instalado"
+else
+  password="$(openssl rand -base64 18 | tr -d '\n/+=')"
+  say "Instalando WordPress en ${url}"
+  ddev wp core install \
+    --url="${url}" \
+    --title="${project}" \
+    --admin_user=admin \
+    --admin_password="${password}" \
+    --admin_email="admin@${project}.ddev.site" \
+    --skip-email
+  ddev wp option update timezone_string 'Europe/Madrid' >/dev/null
+  ddev wp rewrite structure '/%postname%/' >/dev/null
+  cat <<EOF
+
+  Usuario:     admin
+  Contraseña:  ${password}
+  (cámbiala con: ddev wp user update admin --user_pass=<nueva>)
+EOF
+fi
+
+say "Listo"
+printf '  Web:   %s\n  Admin: %s/wp/wp-admin/\n' "${url}" "${url}"
+ddev launch /wp/wp-admin/ >/dev/null 2>&1 || true
