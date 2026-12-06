@@ -155,6 +155,8 @@ bin/rollback production
 
 Configuración en `deploy/production.conf`. Preparar el VPS y detalles: [deploy/README.md](deploy/README.md).
 
+Las **copias de seguridad** (restic: base de datos + uploads + `.env`, diarias, con restore test semanal) se instalan en el VPS. Destino (`s3`, `sftp`, `rest`, `b2`, `local`), base de datos (`mariadb`, `mysql`) y avisos (`none`, `healthchecks`, `webhook`) se eligen con una variable. Ver [deploy/README.md#copias-de-seguridad](deploy/README.md#copias-de-seguridad).
+
 ## Estructura
 
 ```
@@ -178,7 +180,7 @@ Tampoco se versionan `vendor/`, `web/app/uploads/*` ni los plugins y temas insta
 3. ✅ CI con GitHub Actions (build, smoke test y `composer audit`)
    - 3b. Escaneo de vulnerabilidades de WordPress y plugins (pendiente de clave de API)
 4. ✅ Despliegue atómico por rsync a VPS (`releases/` + `current`)
-5. Copias de seguridad con restic
+5. ✅ Copias de seguridad con restic (destino, base de datos y avisos intercambiables por variable)
 
 ## Licencia
 

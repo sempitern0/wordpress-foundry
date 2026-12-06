@@ -1,0 +1,20 @@
+[Unit]
+Description=Verificación y restore test de las copias del sitio %i
+Documentation=file:///opt/foundry-backup/README.md
+Wants=network-online.target
+After=network-online.target mariadb.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/foundry-backup check %i
+ExecStart=/usr/local/bin/foundry-backup restore-test %i
+CacheDirectory=foundry-backup
+Nice=10
+IOSchedulingClass=idle
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes

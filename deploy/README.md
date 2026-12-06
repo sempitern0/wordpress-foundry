@@ -134,6 +134,103 @@ SITIO=cliente DOMINIO=cliente.com DEPLOY_PATH=/srv/www/cliente
 
    Después instala WordPress (o importa la base de datos) con el comando que te muestra el script.
 
+9. **Copias de seguridad.** Ver [Copias de seguridad](#copias-de-seguridad).
+
+## Copias de seguridad
+
+Las copias se hacen con restic **en el VPS**, una vez al día por sitio. Cada copia guarda:
+
+- la base de datos, volcada directamente a restic sin pasar por un fichero temporal (si el volcado falla, no se guarda nada);
+- `shared/`, es decir, `uploads` y `.env`.
+
+El código no se copia: está en git y `bin/deploy` lo reconstruye. Todo va cifrado y se guarda fuera del VPS.
+
+Cada pieza es un **adaptador** que se elige con una variable en `/etc/foundry-backup/<sitio>.env` (plantilla: [site.env.example](server/backup/site.env.example)):
+
+| Variable | Opciones | Adaptadores en |
+| --- | --- | --- |
+| `BACKUP_BACKEND` | `s3` (B2, Wasabi, R2, Scaleway, AWS, MinIO…), `sftp` (Storage Box…), `rest` (rest-server), `b2` (API nativa), `local` | `server/backup/lib/backends/` |
+| `DB_DRIVER` | `mariadb`, `mysql` | `server/backup/lib/databases/` |
+| `NOTIFY_DRIVER` | `none`, `healthchecks`, `webhook` | `server/backup/lib/notifiers/` |
+
+Para añadir otro, crea un fichero en la carpeta correspondiente que defina la misma función que los demás: `backend_configure`, las `db_*` o `notify`. Ya se puede usar por su nombre.
+
+Por defecto la base de datos se lee de `shared/.env` (`DB_FROM_WP_ENV=true`), así que no hay que repetir credenciales.
+
+### Instalar (una vez por servidor y por sitio, como root)
+
+```bash
+apt install -y restic
+cp -r deploy/server/backup /opt/foundry-backup     # desde la copia del repo en el servidor
+ln -sf /opt/foundry-backup/foundry-backup /usr/local/bin/foundry-backup
+cp /opt/foundry-backup/systemd/* /etc/systemd/system/ && systemctl daemon-reload
+install -d -m 700 /etc/foundry-backup
+```
+
+Por cada sitio:
+
+```bash
+SITIO=cliente
+openssl rand -base64 32 > /etc/foundry-backup/$SITIO.password
+chmod 600 /etc/foundry-backup/$SITIO.password
+cp /opt/foundry-backup/site.env.example /etc/foundry-backup/$SITIO.env
+chmod 600 /etc/foundry-backup/$SITIO.env      # y rellénalo
+foundry-backup init $SITIO
+foundry-backup run $SITIO && foundry-backup restore-test $SITIO
+systemctl enable --now foundry-backup@$SITIO.timer foundry-backup-check@$SITIO.timer
+```
+
+> ⚠️ **Guarda la contraseña de `/etc/foundry-backup/<sitio>.password` en tu gestor de contraseñas.** Sin ella las copias no se pueden leer, y si se pierde el VPS, se pierde con él.
+
+Para el destino SFTP, la clave y el `known_hosts` van en `/etc/foundry-backup/` (`ssh-keygen -t ed25519 -f /etc/foundry-backup/id_ed25519` y `ssh-keyscan -p <puerto> <host> > /etc/foundry-backup/known_hosts`).
+
+### Qué se ejecuta solo
+
+| Timer | Cuándo | Qué hace |
+| --- | --- | --- |
+| `foundry-backup@<sitio>.timer` | todos los días a las 03:30 (con un margen aleatorio de 30 min) | copia y retención (por defecto 7 diarias, 4 semanales y 6 mensuales) |
+| `foundry-backup-check@<sitio>.timer` | domingos a las 05:00 | `restic check` leyendo un 5 % de los datos y **restore test**: restaura en una carpeta y una base de datos temporales, comprueba tablas y `siteurl` y lo borra todo |
+
+Ver resultados: `journalctl -u foundry-backup@cliente` y `systemctl list-timers 'foundry-backup*'`. Con `NOTIFY_DRIVER=healthchecks`, el servicio avisa también si la copia **deja de ejecutarse**.
+
+### Restaurar
+
+Lo primero no toca producción: extrae la copia a una carpeta.
+
+```bash
+foundry-backup snapshots cliente                     # copias disponibles
+foundry-backup restore cliente /root/restore         # la última (o: … /root/restore <snapshot-id>)
+```
+
+Lo que queda en `/root/restore`:
+
+- `cliente.sql`: el volcado de la base de datos (el nombre es el de `DB_NAME`);
+- `srv/www/cliente/shared/`: los uploads y el `.env`.
+
+Aplicarla en producción **es destructivo**: sustituye la base de datos y los uploads actuales.
+
+```bash
+# 1. Modo mantenimiento (como deploy)
+sudo -u deploy bash -c 'cd /srv/www/cliente/current && wp maintenance-mode activate'
+# 2. Base de datos: sustituye las tablas que contiene la copia
+mariadb cliente < /root/restore/cliente.sql
+# 3. Uploads: deja la carpeta exactamente como en la copia
+rsync -a --delete /root/restore/srv/www/cliente/shared/uploads/ /srv/www/cliente/shared/uploads/
+# 4. .env: solo si se ha perdido o dañado (compáralo antes con diff)
+# 5. Fin del mantenimiento y comprobación
+sudo -u deploy bash -c 'cd /srv/www/cliente/current && wp maintenance-mode deactivate && wp cache flush'
+rm -rf /root/restore
+```
+
+El volcado sustituye las tablas que contiene la copia, pero no borra las que se crearon después. Para dejar la base de datos idéntica a la copia, haz `DROP DATABASE` y `CREATE DATABASE` antes del paso 2.
+
+### Más protección (opcional)
+
+Con esta configuración, quien se haga con el control de root del VPS puede borrar también las copias. Para evitarlo:
+
+- usa una clave sin permiso de borrado (B2/S3 con *Object Lock* o una application key sin `deleteFiles`), o un `rest-server --append-only`;
+- quita la retención del timer y ejecuta `restic forget --prune` desde tu máquina con otra clave que sí pueda borrar.
+
 ## Notas
 
 - **Cabeceras.** nginx añade HSTS y una CSP en modo *report-only*. Revisa la consola del navegador y, cuando no haya avisos, cambia `Content-Security-Policy-Report-Only` por `Content-Security-Policy`.
