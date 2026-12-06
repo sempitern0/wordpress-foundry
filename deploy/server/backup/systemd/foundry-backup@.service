@@ -1,0 +1,19 @@
+[Unit]
+Description=Copia de seguridad (restic) del sitio %i
+Documentation=file:///opt/foundry-backup/README.md
+Wants=network-online.target
+After=network-online.target mariadb.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/foundry-backup run %i
+CacheDirectory=foundry-backup
+Nice=10
+IOSchedulingClass=idle
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
