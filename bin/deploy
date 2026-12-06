@@ -10,14 +10,16 @@
 # 2. rsync a releases/<id>/ reutilizando (hardlinks) lo que no cambia.
 # 3. Enlaza shared/.env y shared/uploads y arranca WordPress por WP-CLI con el
 #    código nuevo ANTES de publicarlo.
-# 4. Cambio atómico de current, health check por HTTP y vuelta atrás automática
-#    si falla.
+# 4. Cambio atómico de current, health check (bin/lib/health.sh) y vuelta
+#    atrás automática si la web queda caída.
 # 5. Conserva las últimas KEEP_RELEASES releases.
 
 # shellcheck disable=SC2016 # los scripts remotos se expanden en el servidor
 set -euo pipefail
 # shellcheck source=bin/lib/common.sh
 source "$(dirname "$0")/lib/common.sh"
+# shellcheck source=bin/lib/health.sh
+source "$(dirname "$0")/lib/health.sh"
 
 load_config "${1:-}"
 ref="${2:-main}"
@@ -94,7 +96,7 @@ remote "${REMOTE_SWITCH}" "${DEPLOY_PATH}" "${id}"
 
 if [[ "${state}" == "installed" ]]; then
   say "Health check contra ${SITE_URL}"
-  if ! SMOKE_SKIP_LOGIN=1 "${ROOT}/.github/scripts/smoke.sh" "${SITE_URL}"; then
+  if ! health_check "${sha}"; then
     if [[ -n "${prev_id}" ]]; then
       warn "Health check fallido: volviendo a ${prev_id}"
       remote "${REMOTE_SWITCH}" "${DEPLOY_PATH}" "${prev_id}"

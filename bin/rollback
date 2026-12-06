@@ -9,6 +9,8 @@
 set -euo pipefail
 # shellcheck source=bin/lib/common.sh
 source "$(dirname "$0")/lib/common.sh"
+# shellcheck source=bin/lib/health.sh
+source "$(dirname "$0")/lib/health.sh"
 
 load_config "${1:-}"
 target="${2:-}"
@@ -42,10 +44,12 @@ else
   grep -qx -- "${target}" < <(printf '%s\n' "${releases[@]}") || die "No existe la release ${target}"
 fi
 
+target_sha="$(remote 'cat "$1/releases/$2/REVISION"' "${DEPLOY_PATH}" "${target}")"
+
 say "Rollback: ${current} -> ${target}"
 remote "${REMOTE_SWITCH}" "${DEPLOY_PATH}" "${target}"
 
-if SMOKE_SKIP_LOGIN=1 "${ROOT}/.github/scripts/smoke.sh" "${SITE_URL}"; then
+if health_check "${target_sha}"; then
   say "current -> releases/${target}"
 else
   warn "La web no pasa el health check con ${target}. Revisa, o vuelve con: bin/rollback ${1} ${current}"

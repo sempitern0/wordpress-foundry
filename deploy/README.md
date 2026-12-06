@@ -33,7 +33,7 @@ Qué hace `bin/deploy`:
 1. **Build.** Exporta el commit con `git archive` (nunca tu copia de trabajo) y ejecuta `composer install --no-dev` con el PHP de DDEV, el mismo 8.4 que en producción.
 2. **Subida.** `rsync` a `releases/<id>/`. Lo que no cambia se enlaza (hardlink) a la release anterior, así que cada despliegue sube y ocupa solo lo nuevo.
 3. **Comprobación previa.** Enlaza `.env` y `uploads` y arranca WordPress con WP-CLI usando el código nuevo. Si falla (por ejemplo, por un error fatal de PHP), **no se publica**.
-4. **Publicación.** Cambia `current` de forma atómica (`mv -T`), sin ningún momento sin web, y pasa el smoke test contra `SITE_URL`. Si falla, **vuelve sola** a la release anterior.
+4. **Publicación.** Cambia `current` de forma atómica (`mv -T`), sin ningún momento sin web, y pasa el health check. Si la web queda caída, **vuelve sola** a la release anterior.
 5. **Limpieza.** Conserva las últimas `KEEP_RELEASES` releases.
 
 Nunca toca la base de datos ni `shared/`. Solo puede haber un despliegue a la vez: si uno se interrumpe a la fuerza y queda colgado `<DEPLOY_PATH>/.deploy.lock`, bórralo.
@@ -138,4 +138,8 @@ SITIO=cliente DOMINIO=cliente.com DEPLOY_PATH=/srv/www/cliente
 
 - **Cabeceras.** nginx añade HSTS y una CSP en modo *report-only*. Revisa la consola del navegador y, cuando no haya avisos, cambia `Content-Security-Policy-Report-Only` por `Content-Security-Policy`.
 - **OPcache.** nginx pasa a PHP `$realpath_root`, así que php-fpm y OPcache ven la release nueva en cuanto cambia `current`. No hace falta recargar php-fpm.
-- **Limit Login Attempts.** El health check del despliegue omite la prueba de login fallido para no acabar bloqueando tu IP en producción.
+- **Health check** (`bin/lib/health.sh`): comprueba que `current/REVISION` es el commit desplegado y que la portada y `/wp/wp-login.php` responden, siguiendo redirecciones, sin timeout y sin 500, 502 ni 504. Mide si la web está caída, no si está configurada como en CI: un 503 de mantenimiento, una redirección entre www y sin www, o un login oculto (404) no revierten el despliegue. Nunca intenta hacer login, así que no suma intentos a Limit Login. El smoke test completo del hardening es solo del CI.
+- **XML-RPC.** nginx lo corta antes de PHP. Para reactivarlo (Jetpack…) quita las dos líneas `location … xmlrpc.php` del vhost **y** activa el filtro `foundry_xmlrpc` del mu-plugin; con solo uno de los dos sigue bloqueado.
+- **Cabeceras básicas.** Las cuatro (`nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`) las envía nginx en todas las respuestas, también las estáticas. Las que manda PHP se ocultan con `fastcgi_hide_header`, así que no se duplican. El mu-plugin las envía para DDEV y CI: si cambias una política, cámbiala en los dos sitios.
+- **Versión de PHP.** `composer.json` fija `config.platform.php` en `8.4.1`, así que el lock siempre se resuelve para el PHP mínimo de producción (Debian 13 trae una versión superior) y no para el de tu máquina. Si el servidor tuviera un PHP más antiguo que el que exigen las dependencias, la comprobación previa fallaría (por el `platform_check.php` de Composer) y la release no se publicaría.
+- **`WP_CLI`** en `production.conf` debe ser una sola ruta, sin espacios. Para un `.phar`, dale permisos de ejecución y pon su ruta.
