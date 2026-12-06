@@ -1,27 +1,24 @@
 {
-  "name": "roots/bedrock",
+  "name": "sempitern0/wordpress-foundry",
   "type": "project",
   "license": "MIT",
-  "description": "WordPress boilerplate with Composer, easier configuration, and an improved folder structure",
-  "homepage": "https://roots.io/bedrock/",
+  "description": "Plantilla base para webs WordPress de clientes con Bedrock y DDEV",
+  "homepage": "https://github.com/sempitern0/wordpress-foundry",
   "authors": [
     {
-      "name": "Scott Walkinshaw",
-      "email": "scott.walkinshaw@gmail.com",
-      "homepage": "https://github.com/swalkinshaw"
-    },
-    {
-      "name": "Ben Word",
-      "email": "ben@benword.com",
-      "homepage": "https://github.com/retlehs"
+      "name": "sempitern0",
+      "homepage": "https://github.com/sempitern0"
     }
   ],
   "keywords": [
-    "bedrock", "composer", "roots", "wordpress-composer", "wordpress", "wp-composer", "wp-config", "wp"
+    "wordpress",
+    "bedrock",
+    "ddev",
+    "composer",
+    "template"
   ],
   "support": {
-    "issues": "https://github.com/roots/bedrock/issues",
-    "forum": "https://discourse.roots.io/category/bedrock"
+    "issues": "https://github.com/sempitern0/wordpress-foundry/issues"
   },
   "repositories": [
     {
