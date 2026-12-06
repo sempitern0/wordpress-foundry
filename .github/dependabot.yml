@@ -1,0 +1,14 @@
+version: 2
+updates:
+  # Acciones de GitHub fijadas por SHA. Los paquetes de Composer (WordPress y
+  # plugins) se actualizan a mano con `ddev composer outdated` / `update`.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ['*']
+    commit-message:
+      prefix: ci
