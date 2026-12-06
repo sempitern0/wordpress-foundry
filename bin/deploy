@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+#
+# Despliegue atómico por rsync.
+#
+#   bin/deploy <entorno> [ref]      p. ej.: bin/deploy production
+#                                           bin/deploy production v1.2.0
+#
+# 1. Build limpio del commit <ref> (por defecto main) con composer --no-dev,
+#    usando el PHP de DDEV.
+# 2. rsync a releases/<id>/ reutilizando (hardlinks) lo que no cambia.
+# 3. Enlaza shared/.env y shared/uploads y arranca WordPress por WP-CLI con el
+#    código nuevo ANTES de publicarlo.
+# 4. Cambio atómico de current, health check por HTTP y vuelta atrás automática
+#    si falla.
+# 5. Conserva las últimas KEEP_RELEASES releases.
+
+# shellcheck disable=SC2016 # los scripts remotos se expanden en el servidor
+set -euo pipefail
+# shellcheck source=bin/lib/common.sh
+source "$(dirname "$0")/lib/common.sh"
+
+load_config "${1:-}"
+ref="${2:-main}"
+
+sha="$(git -C "${ROOT}" rev-parse --verify --quiet "${ref}^{commit}")" || die "No existe la ref ${ref}"
+id="$(date -u +%Y%m%d%H%M%S)-${sha:0:7}"
+build="${ROOT}/.deploy/build"
+
+say "Desplegando ${ref} (${sha:0:7}) en ${DEPLOY_USER}@${DEPLOY_HOST}:${DEPLOY_PATH} como ${id}"
+
+# --- Bloqueo: un despliegue a la vez --------------------------------------
+remote '
+cd "$1"
+[[ -d releases && -d shared ]] || { echo "Falta releases/ o shared/: ejecuta bin/server-init" >&2; exit 1; }
+[[ -f shared/.env ]] || { echo "Falta shared/.env" >&2; exit 1; }
+mkdir .deploy.lock 2>/dev/null || { echo "Hay otro despliegue en curso (borra $1/.deploy.lock si no es así)" >&2; exit 1; }
+' "${DEPLOY_PATH}"
+
+unlock() { remote 'rmdir "$1/.deploy.lock" 2>/dev/null || true' "${DEPLOY_PATH}" || true; }
+cleanup() { unlock; rm -rf "${ROOT}/.deploy"; }
+trap cleanup EXIT
+
+# --- 1. Build ---------------------------------------------------------------
+say "Build limpio de ${sha:0:7}"
+rm -rf "${build}"
+mkdir -p "${build}"
+git -C "${ROOT}" archive --format=tar "${sha}" | tar -x -C "${build}"
+echo "${sha}" >"${build}/REVISION"
+
+if ! ddev describe >/dev/null 2>&1 || [[ "$(ddev describe -j | jq -r .raw.status)" != "running" ]]; then
+  ddev start
+fi
+ddev exec --dir /var/www/html/.deploy/build \
+  composer install --no-dev --prefer-dist --no-interaction --no-progress --optimize-autoloader
+
+[[ -f "${build}/web/wp/wp-settings.php" ]] || die "El build no contiene WordPress"
+
+# --- 2. Subida ----------------------------------------------------------------
+prev="$(remote 'readlink "$1/current" 2>/dev/null || true' "${DEPLOY_PATH}")"
+prev_id="${prev#releases/}"
+
+say "Subiendo release${prev_id:+ (reutilizando ${prev_id})}"
+rsync_args=(-rlpD --checksum --delete --exclude-from="${ROOT}/deploy/rsync-exclude")
+[[ -n "${prev_id}" ]] && rsync_args+=(--link-dest="${DEPLOY_PATH}/releases/${prev_id}")
+rsync "${rsync_args[@]}" "${build}/" "${DEPLOY_USER}@${DEPLOY_HOST}:${DEPLOY_PATH}/releases/${id}/"
+
+# --- 3. Preparar y comprobar antes de publicar --------------------------------
+say "Preparando release y comprobando WordPress con el código nuevo"
+state="$(remote '
+path="$1"; id="$2"; wp="$3"
+rel="$path/releases/$id"
+ln -sfn ../../shared/.env "$rel/.env"
+rm -rf "$rel/web/app/uploads"
+ln -sfn ../../../../shared/uploads "$rel/web/app/uploads"
+cd "$rel"
+if "$wp" core is-installed >/dev/null 2>&1; then
+  "$wp" eval "echo \"ok\n\";" >/dev/null
+  echo installed
+elif [[ -L "$path/current" ]]; then
+  echo "WordPress no arranca con la release nueva:" >&2
+  "$wp" core is-installed >&2 || true
+  exit 3
+else
+  echo fresh
+fi
+' "${DEPLOY_PATH}" "${id}" "${WP_CLI}")" || {
+  remote 'rm -rf "$1/releases/$2"' "${DEPLOY_PATH}" "${id}"
+  die "La release no pasa la comprobación previa: no se ha publicado (current sigue en ${prev_id:-nada})"
+}
+
+# --- 4. Publicar ----------------------------------------------------------
+say "Publicando (current -> releases/${id})"
+remote "${REMOTE_SWITCH}" "${DEPLOY_PATH}" "${id}"
+
+if [[ "${state}" == "installed" ]]; then
+  say "Health check contra ${SITE_URL}"
+  if ! SMOKE_SKIP_LOGIN=1 "${ROOT}/.github/scripts/smoke.sh" "${SITE_URL}"; then
+    if [[ -n "${prev_id}" ]]; then
+      warn "Health check fallido: volviendo a ${prev_id}"
+      remote "${REMOTE_SWITCH}" "${DEPLOY_PATH}" "${prev_id}"
+      remote 'rm -rf "$1/releases/$2"' "${DEPLOY_PATH}" "${id}"
+      die "Despliegue revertido. La web sigue en ${prev_id}."
+    fi
+    die "Health check fallido y no hay release anterior a la que volver."
+  fi
+else
+  warn "Primer despliegue: WordPress aún no está instalado, se omite el health check."
+  cat <<EOF
+
+  Instálalo (o importa la base de datos) y comprueba la web:
+    ssh -p ${DEPLOY_PORT} ${DEPLOY_USER}@${DEPLOY_HOST}
+    cd ${DEPLOY_PATH}/current && ${WP_CLI} core install --url=${SITE_URL} --title='…' \\
+      --admin_user=… --admin_email=… --prompt=admin_password
+    ${WP_CLI} plugin activate --all
+EOF
+fi
+
+# --- 5. Limpieza ------------------------------------------------------------
+remote '
+cd "$1/releases"
+cur="$(basename "$(readlink ../current)")"
+ls -1 | sort | head -n -"$2" | while read -r r; do
+  [[ "$r" == "$cur" ]] || rm -rf -- "$r"
+done
+' "${DEPLOY_PATH}" "${KEEP_RELEASES}"
+
+say "Desplegado ${sha:0:7} como ${id}"
