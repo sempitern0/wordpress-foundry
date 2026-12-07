@@ -209,8 +209,9 @@ cmd_restore_test() {
   files="$(find "${tmp}${SITE_PATH}/shared/uploads" -type f | wc -l)"
   log "Tablas: ${tables} · siteurl: ${siteurl:-<vacío>} · ficheros en uploads: ${files}"
 
-  ((tables >= 12)) && [[ -n "${siteurl}" ]] ||
+  if ((tables < 12)) || [[ -z "${siteurl}" ]]; then
     die "Copia incompleta (tablas=${tables}, siteurl=${siteurl:-vacío})"
+  fi
   log "Restore test correcto"
 }
 

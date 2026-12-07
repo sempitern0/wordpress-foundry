@@ -77,8 +77,23 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Instalar ShellCheck (versión fijada)
+        env:
+          # Misma versión en local y en CI. Para actualizar: cambia la versión y su sha256.
+          SHELLCHECK_VERSION: '0.11.0'
+          SHELLCHECK_SHA256: '8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198'
+        run: |
+          f="shellcheck-v${SHELLCHECK_VERSION}.linux.x86_64.tar.xz"
+          curl -fsSLO "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}/${f}"
+          echo "${SHELLCHECK_SHA256}  ${f}" | sha256sum -c -
+          tar -xJf "${f}"
+          install -m 0755 "shellcheck-v${SHELLCHECK_VERSION}/shellcheck" "${RUNNER_TEMP}/shellcheck"
+          rm -rf "${f}" "shellcheck-v${SHELLCHECK_VERSION}"
+          echo "${RUNNER_TEMP}" >> "$GITHUB_PATH"
+
       - name: ShellCheck
         run: |
+          shellcheck --version
           shellcheck -x bin/deploy bin/rollback bin/server-init bin/lib/*.sh \
             .github/scripts/smoke.sh .ddev/commands/host/setup \
             deploy/server/backup/foundry-backup deploy/server/backup/lib/*/*.sh \
