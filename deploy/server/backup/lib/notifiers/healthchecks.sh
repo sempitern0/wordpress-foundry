@@ -2,8 +2,9 @@
 # healthchecks.io (o una instancia propia). Avisa si la copia falla y, desde el
 # propio servicio, si deja de llegar (configura el periodo y el margen allí).
 #   HEALTHCHECK_URL=https://hc-ping.com/<uuid>
+notifier_configure() { require HEALTHCHECK_URL; }
+
 notify() {
-  require HEALTHCHECK_URL
   local url="${HEALTHCHECK_URL%/}"
   case "$1" in
     start) url+="/start" ;;

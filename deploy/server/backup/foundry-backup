@@ -40,6 +40,13 @@ require() {
   done
 }
 
+# matches VAR REGEX: falla si el valor no encaja. Los valores que llegan de
+# shared/.env (editable por el usuario deploy) acaban en SQL y rutas que se
+# usan como root: se validan aquí, al cargarlos, y no donde se usan.
+matches() {
+  [[ "${!1}" =~ $2 ]] || die "Valor no permitido en ${1}: '${!1}'"
+}
+
 # load_adapter <tipo> <nombre>: carga lib/<tipo>/<nombre>.sh
 load_adapter() {
   local file="${LIB}/$1/$2.sh"
@@ -94,6 +101,9 @@ load_site() {
   DB_HOST="${DB_HOST:-localhost}"
   DB_PREFIX="${DB_PREFIX:-wp_}"
   require DB_NAME DB_USER
+  matches DB_NAME '^[A-Za-z0-9_$-]+$'
+  matches DB_PREFIX '^[A-Za-z0-9_]+$'
+  matches DB_HOST '^[A-Za-z0-9._-]+(:[0-9]+)?$'
 
   export RESTIC_CACHE_DIR="${RESTIC_CACHE_DIR:-${CACHE_DIRECTORY:-/var/cache/foundry-backup}}"
   TAG="site:${SITE}"
@@ -102,54 +112,48 @@ load_site() {
   load_adapter databases "${DB_DRIVER}"
   load_adapter notifiers "${NOTIFY_DRIVER}"
   backend_configure
+  notifier_configure
   export RESTIC_REPOSITORY
 }
 
-# Fichero temporal de credenciales de BD (nunca en argv ni en el entorno).
+# Ficheros temporales (credenciales de BD y log de la ejecución vigilada).
 DB_CNF="" RUN_LOG=""
-cleanup() { rm -f "${DB_CNF}" "${RUN_LOG}"; }
-trap cleanup EXIT
-
-db_credentials_file() {
-  DB_CNF="$(mktemp)"
-  chmod 600 "${DB_CNF}"
-  db_write_cnf "${DB_CNF}"
+cleanup_cnf() { rm -f "${DB_CNF}"; }
+cleanup() {
+  cleanup_cnf
+  rm -f "${RUN_LOG}"
 }
+trap cleanup EXIT
 
 cmd_init() {
   log "Creando repositorio ${BACKUP_BACKEND} para ${SITE}"
   restic init
 }
 
-cmd_run() {
-  notify start "Copia de ${SITE} iniciada"
-  # Credenciales y log en la shell principal: el trap EXIT los limpia siempre.
-  db_credentials_file
-  RUN_LOG="$(mktemp)"
-  local rc
-  set +e
-  run_backup 2>&1 | tee "${RUN_LOG}"
-  rc="${PIPESTATUS[0]}"
-  set -e
-  if ((rc == 0)); then
-    notify success "Copia de ${SITE} completada"
-  else
-    notify fail "$(tail -n 20 "${RUN_LOG}")"
-    die "La copia de ${SITE} ha fallado"
-  fi
-}
-
-run_backup() {
-  set -euo pipefail
+backup_db() {
+  # Credenciales en un fichero 600, nunca en argv ni en el entorno.
+  DB_CNF="$(mktemp)" &&
+    chmod 600 "${DB_CNF}" &&
+    db_write_cnf "${DB_CNF}" || return 1
   local -a dump
   mapfile -t dump < <(db_dump_command "${DB_CNF}")
-
   log "Base de datos ${DB_NAME} (${DB_DRIVER}) -> ${BACKUP_BACKEND}"
   restic backup --tag "${TAG}" --tag db \
     --stdin-filename "${DB_NAME}.sql" --stdin-from-command -- "${dump[@]}"
+}
 
+backup_files() {
   log "Ficheros ${SITE_PATH}/shared -> ${BACKUP_BACKEND}"
   restic backup --tag "${TAG}" --tag files "${SITE_PATH}/shared"
+}
+
+# La BD y los ficheros son independientes: si una parte falla, la otra se copia
+# igualmente. La retención solo se aplica cuando las dos han ido bien.
+cmd_run() {
+  local failed=()
+  backup_db || failed+=("base de datos")
+  backup_files || failed+=("ficheros")
+  ((${#failed[@]} == 0)) || die "Ha fallado la copia de: ${failed[*]} (no se aplica la retención)"
 
   log "Retención: ${KEEP_DAILY} diarias, ${KEEP_WEEKLY} semanales, ${KEEP_MONTHLY} mensuales"
   restic forget --tag "${TAG}" --group-by host,tags --prune \
@@ -158,10 +162,7 @@ run_backup() {
 
 cmd_check() {
   log "Verificando repositorio (lectura de ${CHECK_READ_DATA_SUBSET} de los datos)"
-  if ! restic check --read-data-subset="${CHECK_READ_DATA_SUBSET}"; then
-    notify fail "restic check ha fallado para ${SITE}"
-    die "restic check ha fallado"
-  fi
+  restic check --read-data-subset="${CHECK_READ_DATA_SUBSET}"
 }
 
 cmd_snapshots() {
@@ -184,11 +185,11 @@ cmd_restore() {
 }
 
 cmd_restore_test() {
-  local tmp temp_db status=0
+  local tmp temp_db
   tmp="$(mktemp -d)"
   temp_db="restoretest_${SITE//-/_}_$$"
   # shellcheck disable=SC2064 # se expande ahora a propósito
-  trap "rm -rf '${tmp}'; db_admin_drop '${temp_db}' >/dev/null 2>&1 || true; cleanup" EXIT
+  trap "rm -rf '${tmp}'; db_admin_drop '${temp_db}' >/dev/null 2>&1 || true; cleanup_cnf" EXIT
 
   log "Restore test de ${SITE} en ${tmp} y BD temporal ${temp_db}"
   restic restore latest --tag "${TAG},db" --target "${tmp}" >/dev/null
@@ -202,32 +203,63 @@ cmd_restore_test() {
   db_admin_create "${temp_db}"
   db_admin_import "${temp_db}" "${sql}"
 
-  local tables siteurl
+  local tables siteurl files
   tables="$(db_admin_query "${temp_db}" "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${temp_db}'")"
   siteurl="$(db_admin_query "${temp_db}" "SELECT option_value FROM \`${DB_PREFIX}options\` WHERE option_name='siteurl'")" || siteurl=""
-
-  local files
   files="$(find "${tmp}${SITE_PATH}/shared/uploads" -type f | wc -l)"
   log "Tablas: ${tables} · siteurl: ${siteurl:-<vacío>} · ficheros en uploads: ${files}"
 
   if ((tables < 12)) || [[ -z "${siteurl}" ]]; then
-    status=1
-    notify fail "restore-test de ${SITE}: copia incompleta (tablas=${tables}, siteurl=${siteurl:-vacío})"
-    log "Restore test FALLIDO"
-  else
-    log "Restore test correcto"
+    die "Copia incompleta (tablas=${tables}, siteurl=${siteurl:-vacío})"
   fi
-  return "${status}"
+  log "Restore test correcto"
+}
+
+# monitored <ciclo> <comando> [args]: ejecuta un comando en una subshell y avisa
+# si termina con error, salga por die, por set -e o por lo que sea.
+#   ciclo=lifecycle  además avisa de inicio y éxito (solo la copia diaria: con
+#                    healthchecks, ese par es el que marca "la copia llega").
+#   ciclo=fail-only  solo avisa del fallo (verificaciones).
+monitored() {
+  local cycle="$1" cmd="$2"
+  shift 2
+  [[ "${cycle}" != "lifecycle" ]] || notify start "${cmd} de ${SITE} iniciado"
+  RUN_LOG="$(mktemp)"
+  local rc
+  set +e
+  (
+    trap cleanup_cnf EXIT # el log lo borra el proceso padre, después de leerlo
+    set -euo pipefail
+    "cmd_${cmd//-/_}" "$@"
+  ) 2>&1 | tee "${RUN_LOG}"
+  rc="${PIPESTATUS[0]}"
+  set -e
+  if ((rc != 0)); then
+    notify fail "${cmd} de ${SITE} ha fallado:
+$(tail -n 20 "${RUN_LOG}")"
+    exit "${rc}"
+  fi
+  [[ "${cycle}" != "lifecycle" ]] || notify success "${cmd} de ${SITE} completado"
 }
 
 main() {
   local cmd="${1:-}"
   shift || true
   case "${cmd}" in
-    run | check | snapshots | init | restore | restore-test)
+    run)
       load_site "${1:-}"
       shift
-      "cmd_${cmd//-/_}" "$@"
+      monitored lifecycle "${cmd}" "$@"
+      ;;
+    check | restore-test)
+      load_site "${1:-}"
+      shift
+      monitored fail-only "${cmd}" "$@"
+      ;;
+    snapshots | init | restore)
+      load_site "${1:-}"
+      shift
+      "cmd_${cmd}" "$@"
       ;;
     *)
       sed -n '3,18p' "$0" | sed 's/^# \{0,1\}//'
