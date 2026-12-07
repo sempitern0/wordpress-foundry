@@ -1,6 +1,6 @@
 # VPS falso para tests/vps/run.sh: Debian 13 con los paquetes de deploy/README.md.
-# Solo paquetes: el provisionado (usuarios, BD, nginx, php-fpm, copias) lo hace
-# entrypoint.sh al arrancar, con las plantillas del repo montado en /repo.
+# Solo paquetes: el provisionado lo hace tests/vps/entrypoint.sh al arrancar,
+# desde /repo (un git archive de HEAD que monta run.sh).
 FROM debian:trixie-slim
 
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
@@ -11,5 +11,4 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
     && curl -fsSL -o /usr/local/bin/wp https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar \
     && chmod +x /usr/local/bin/wp
 
-COPY entrypoint.sh hook.php /opt/fake-vps/
-ENTRYPOINT ["/opt/fake-vps/entrypoint.sh"]
+ENTRYPOINT ["/repo/tests/vps/entrypoint.sh"]

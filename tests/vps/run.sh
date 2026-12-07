@@ -11,8 +11,10 @@
 # Requisitos: Docker, DDEV (el build de bin/deploy usa su PHP), rsync, ssh y curl.
 # Puertos locales: FAKE_VPS_SSH_PORT (2222) y FAKE_VPS_HTTPS_PORT (8443).
 #
-# Las releases de prueba se crean con git commit-tree: no tocan ninguna rama
-# ni la copia de trabajo (quedan como objetos sueltos que git gc limpia).
+# Se prueba lo commiteado: el VPS se provisiona desde un git archive de HEAD y
+# se despliega HEAD. Las releases de prueba se crean con git commit-tree: no
+# tocan ninguna rama ni la copia de trabajo (quedan como objetos sueltos que
+# git gc limpia).
 
 # shellcheck disable=SC2016 # los comandos entre comillas simples se expanden en el VPS
 set -uo pipefail
@@ -30,6 +32,9 @@ DEPLOY_PATH=/srv/www/cliente
 WORK="$(mktemp -d)"
 export FAKE_VPS_KEY="${WORK}/id_ed25519"
 ssh-keygen -q -t ed25519 -N "" -C fake-vps -f "${FAKE_VPS_KEY}"
+export FAKE_VPS_REPO="${WORK}/repo"
+mkdir "${FAKE_VPS_REPO}"
+git -C "${ROOT}" archive HEAD | tar -x -C "${FAKE_VPS_REPO}"
 
 failures=0
 pass() { printf '  \033[32m✓\033[0m %s\n' "$1"; }
@@ -95,7 +100,14 @@ if ! grep -q '\[fake-vps\] Listo' < <(compose logs vps); then
   echo "El VPS no ha arrancado"
   exit 1
 fi
-expect "provisionado con las plantillas del repo" remote true
+expect "provisionado con deploy/server/provision-site.sh" remote true
+pass_sum="$(vps md5sum /etc/foundry-sites/cliente.db-password)"
+provision_again() { # el vhost conserva el ajuste de la prueba: no se ha reescrito
+  vps /repo/deploy/server/provision-site.sh site cliente localhost &&
+    vps grep -q HTTP_HOST /etc/nginx/sites-available/cliente
+}
+expect "repetir provision-site.sh no cambia nada" quiet provision-2 provision_again
+expect "ni la contraseña de la base de datos" test "$(vps md5sum /etc/foundry-sites/cliente.db-password)" = "${pass_sum}"
 
 # --- 1. server-init -----------------------------------------------------------
 step "1. bin/server-init"
@@ -107,13 +119,10 @@ env_sum="$(remote "md5sum ${DEPLOY_PATH}/shared/.env")"
 quiet server-init-2 "${ROOT}/bin/server-init" "${CONF}"
 expect "repetirlo no cambia shared/.env" test "$(remote "md5sum ${DEPLOY_PATH}/shared/.env")" = "${env_sum}"
 
-# Paso 7 de deploy/README.md (manual en el servidor): DB_* y permisos.
-on_vps "
-  sed -i -e \"s|^DB_NAME=.*|DB_NAME='cliente'|\" -e \"s|^DB_USER=.*|DB_USER='cliente'|\" \
-    -e \"s|^DB_PASSWORD=.*|DB_PASSWORD='\$(cat /root/db.password)'|\" ${DEPLOY_PATH}/shared/.env
-  chgrp cliente ${DEPLOY_PATH}/shared/.env ${DEPLOY_PATH}/shared/uploads
-  chmod 640 ${DEPLOY_PATH}/shared/.env
-  chmod 2775 ${DEPLOY_PATH}/shared/uploads"
+expect "provision-site.sh env rellena DB_* y los permisos" quiet provision-env \
+  vps /repo/deploy/server/provision-site.sh env cliente
+expect "shared/.env sin CHANGE_ME y legible solo por deploy y el sitio" \
+  on_vps "! grep -q CHANGE_ME ${DEPLOY_PATH}/shared/.env && test \$(stat -c %a:%G ${DEPLOY_PATH}/shared/.env) = 640:cliente"
 
 # --- 2. Primer despliegue -----------------------------------------------------
 step "2. Primer despliegue (HEAD) e instalación de WordPress"
@@ -148,6 +157,20 @@ expect "no deja la release rota ni el bloqueo" \
   remote "test \$(ls -1 ${DEPLOY_PATH}/releases | wc -l) -eq 2 -a ! -e ${DEPLOY_PATH}/.deploy.lock"
 expect "la web sigue respondiendo" test "$(http_code /)" = 200
 
+# --- 4b. Health check fallido ---------------------------------------------------
+step "4b. Despliegue que solo falla en la web (vuelta atrás automática)"
+sha4="$(make_commit web/app/mu-plugins/zz-fake-vps-web-broken.php \
+  "<?php if (!defined('WP_CLI')) { throw new Error('solo falla en la web'); }" \
+  "fake-vps: release que pasa WP-CLI pero no la web" "${sha2}")"
+quiet deploy-4 "${ROOT}/bin/deploy" "${CONF}" "${sha4}"
+rc=$?
+expect "bin/deploy termina con error" test "${rc}" -ne 0
+expect "llega a publicar y el health check lo detecta" grep -q "Health check fallido: volviendo a" "${WORK}/deploy-4.log"
+expect "vuelve sola a la release anterior" test "$(current_rev)" = "${sha2}"
+expect "borra la release rota y el bloqueo" \
+  remote "test \$(ls -1 ${DEPLOY_PATH}/releases | wc -l) -eq 2 -a ! -e ${DEPLOY_PATH}/.deploy.lock"
+expect "la web vuelve a responder" test "$(http_code /)" = 200
+
 # --- 5. Rollback --------------------------------------------------------------
 step "5. bin/rollback"
 expect "termina bien (con health check)" quiet rollback "${ROOT}/bin/rollback" "${CONF}"
@@ -176,7 +199,11 @@ expect "los ficheros se copian igualmente" test "$(snapshots files)" -eq 2
 expect "avisa del fallo indicando la base de datos" \
   on_vps 'grep -q "\"event\":\"fail\".*base de datos" /var/log/hook.log'
 compose exec -d vps mariadbd-safe --user=mysql >/dev/null
-on_vps 'for _ in $(seq 1 30); do mariadb-admin ping >/dev/null 2>&1 && exit 0; sleep 1; done; exit 1'
+mariadb_back() {
+  on_vps 'for _ in $(seq 1 30); do mariadb-admin ping >/dev/null 2>&1 && exit 0; sleep 1; done; exit 1' &&
+    test "$(http_code /)" = 200
+}
+expect "MariaDB vuelve a arrancar y la web responde" mariadb_back
 
 # --- 8. Limpieza --------------------------------------------------------------
 if [[ "${KEEP}" == true ]]; then

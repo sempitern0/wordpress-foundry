@@ -10,7 +10,7 @@ services:
       - "127.0.0.1:${FAKE_VPS_SSH_PORT:-2222}:22"
       - "127.0.0.1:${FAKE_VPS_HTTPS_PORT:-8443}:443"
     volumes:
-      - ../..:/repo:ro
+      - ${FAKE_VPS_REPO:?}:/repo:ro
       - ${FAKE_VPS_KEY:?}.pub:/run/fake-vps/id.pub:ro
     depends_on:
       - backup

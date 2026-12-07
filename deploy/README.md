@@ -67,50 +67,30 @@ Cierra el acceso por contraseña en `/etc/ssh/sshd_config` (`PasswordAuthenticat
 ### Cada sitio
 
 ```bash
-SITIO=cliente DOMINIO=cliente.com DEPLOY_PATH=/srv/www/cliente
+SITIO=cliente DOMINIO=cliente.com
 ```
 
-1. **Usuario del sitio.** php-fpm corre con él: lee el código y solo escribe en `uploads`.
+Copia el repo al servidor y, como root y desde su raíz:
 
-   ```bash
-   useradd --system --no-create-home --shell /usr/sbin/nologin "$SITIO"
-   usermod -aG "$SITIO" deploy
-   install -d -o deploy -g deploy -m 755 /srv/www "$DEPLOY_PATH"
-   ```
-
-2. **Base de datos.**
-
-   ```bash
-   mariadb -e "CREATE DATABASE $SITIO; CREATE USER '$SITIO'@'localhost' IDENTIFIED BY '<contraseña>'; GRANT ALL ON $SITIO.* TO '$SITIO'@'localhost';"
-   ```
-
-3. **php-fpm.** Copia el repo al servidor, o solo `deploy/server/`, y desde esa carpeta ejecuta:
-
-   ```bash
-   sed -e "s|__SITE__|$SITIO|g" -e "s|__SITE_USER__|$SITIO|g" -e "s|__DEPLOY_PATH__|$DEPLOY_PATH|g" \
-     deploy/server/php-fpm-pool.conf > /etc/php/8.4/fpm/pool.d/$SITIO.conf
-   systemctl reload php8.4-fpm
-   ```
-
-4. **Certificado y nginx.**
+1. **Certificado.** nginx tiene que servir `/.well-known/acme-challenge/` desde `/var/www/html`; el sitio `default` de Debian ya lo hace.
 
    ```bash
    certbot certonly --webroot -w /var/www/html -d "$DOMINIO" -d "www.$DOMINIO"
-   sed -e "s|__DOMAIN__|$DOMINIO|g" -e "s|__DEPLOY_PATH__|$DEPLOY_PATH|g" -e "s|__PHP_SOCK__|/run/php/$SITIO.sock|g" \
-     deploy/server/nginx-site.conf > /etc/nginx/sites-available/$SITIO
-   ln -s /etc/nginx/sites-available/$SITIO /etc/nginx/sites-enabled/$SITIO
-   nginx -t && systemctl reload nginx
    ```
 
-   Para el primer certificado, nginx tiene que servir `/.well-known/acme-challenge/` desde `/var/www/html`: el sitio `default` de Debian ya lo hace.
-
-5. **wp-cron por cron del sistema.**
+2. **Sitio.** [provision-site.sh](server/provision-site.sh) crea con las plantillas de `deploy/server/`:
+   - el usuario del sitio, con el que corre php-fpm: lee el código y solo escribe en `uploads`;
+   - `/srv/www/$SITIO`, la carpeta del despliegue;
+   - la base de datos y su usuario, con una contraseña aleatoria que guarda en `/etc/foundry-sites/$SITIO.db-password`;
+   - el pool de php-fpm, el vhost de nginx y el cron de wp-cron.
 
    ```bash
-   sed -e "s|__DEPLOY_PATH__|$DEPLOY_PATH|g" -e "s|__SITE_USER__|$SITIO|g" deploy/server/cron > /etc/cron.d/$SITIO
+   deploy/server/provision-site.sh site "$SITIO" "$DOMINIO"
    ```
 
-6. **Desde tu máquina.** Rellena `deploy/production.conf` (host, ruta y URL) y ejecuta:
+   Solo crea: lo que ya existe no se toca, así que se puede repetir. Para otra carpeta, otro usuario de despliegue u otra versión de PHP, usa las variables `DEPLOY_PATH`, `DEPLOY_USER` y `PHP_VERSION`.
+
+3. **Desde tu máquina.** Rellena `deploy/production.conf` (host, ruta y URL) y ejecuta:
 
    ```bash
    bin/server-init production
@@ -118,15 +98,13 @@ SITIO=cliente DOMINIO=cliente.com DEPLOY_PATH=/srv/www/cliente
 
    Crea `releases/`, `shared/uploads/` y `shared/.env` con salts nuevas.
 
-7. **De nuevo en el servidor, como root.** Rellena `DB_*` en `$DEPLOY_PATH/shared/.env` y ajusta los permisos:
+4. **De nuevo en el servidor.** Rellena `DB_*` en `shared/.env` con la contraseña del paso 2 y ajusta los permisos de `shared/`:
 
    ```bash
-   chgrp "$SITIO" "$DEPLOY_PATH/shared/.env" "$DEPLOY_PATH/shared/uploads"
-   chmod 640 "$DEPLOY_PATH/shared/.env"
-   chmod 2775 "$DEPLOY_PATH/shared/uploads"
+   deploy/server/provision-site.sh env "$SITIO"
    ```
 
-8. **Primer despliegue.**
+5. **Primer despliegue.**
 
    ```bash
    bin/deploy production
@@ -134,7 +112,7 @@ SITIO=cliente DOMINIO=cliente.com DEPLOY_PATH=/srv/www/cliente
 
    Después instala WordPress (o importa la base de datos) con el comando que te muestra el script.
 
-9. **Copias de seguridad.** Ver [Copias de seguridad](#copias-de-seguridad).
+6. **Copias de seguridad.** Ver [Copias de seguridad](#copias-de-seguridad).
 
 ## Copias de seguridad
 
@@ -239,7 +217,7 @@ Con esta configuración, quien se haga con el control de root del VPS puede borr
 
 ## Probar en local sin VPS
 
-`tests/vps/run.sh` levanta un VPS falso (Debian 13 en Docker) y prueba de punta a punta todo lo de este documento. Prepara el servidor siguiendo los pasos de arriba con las plantillas del repo (nginx, php-fpm, `env.production`, `foundry-backup`), así que si una se rompe, la prueba falla.
+`tests/vps/run.sh` levanta un VPS falso (Debian 13 en Docker) y prueba de punta a punta todo lo de este documento. Prepara el sitio con el mismo `provision-site.sh` y las mismas plantillas que producción, así que si algo de eso se rompe, la prueba falla.
 
 ```bash
 tests/vps/run.sh
@@ -247,10 +225,10 @@ tests/vps/run.sh
 
 En unos 2 minutos (la primera vez algo más, por la imagen) comprueba:
 
-1. `bin/server-init`, también que repetirlo no cambia `shared/.env`;
+1. `provision-site.sh` y `bin/server-init`, también que repetirlos no cambia nada;
 2. el primer despliegue, la instalación de WordPress y el smoke test del hardening contra el VPS;
 3. un segundo despliegue con health check, y que lo que no cambia se comparte por hardlink;
-4. un despliegue con un error fatal de PHP: se detiene antes de publicar;
+4. un despliegue con un error fatal de PHP: se detiene antes de publicar. Otro que solo falla en la web: se publica, el health check lo detecta y vuelve solo a la release anterior;
 5. `bin/rollback`;
 6. `foundry-backup init`, `run`, `check` y `restore-test` contra un rest-server, con avisos por webhook;
 7. una copia con la base de datos parada: los ficheros se copian, termina con error y avisa;
@@ -262,7 +240,7 @@ Con `--keep` el VPS sigue en marcha en `https://localhost:8443` para inspecciona
 FAKE_VPS_KEY=x docker compose -f tests/vps/compose.yml down -v
 ```
 
-Necesita Docker, DDEV, `rsync`, `ssh` y los puertos locales 2222 y 8443 libres (se cambian con `FAKE_VPS_SSH_PORT` y `FAKE_VPS_HTTPS_PORT`). Despliega `HEAD`, es decir, lo que hay **commiteado**. Las releases de prueba son commits sueltos que no tocan ninguna rama.
+Necesita Docker, DDEV, `rsync`, `ssh` y los puertos locales 2222 y 8443 libres (se cambian con `FAKE_VPS_SSH_PORT` y `FAKE_VPS_HTTPS_PORT`). Prueba lo **commiteado**: el VPS se prepara desde `HEAD` y despliega `HEAD`. Los cambios sin commit no entran. Las releases de prueba son commits sueltos que no tocan ninguna rama.
 
 Lo que no cubre: los timers de systemd y el cron (en el contenedor no hay systemd), certbot y los destinos de copia distintos de rest-server.
 
