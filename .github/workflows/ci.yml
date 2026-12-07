@@ -97,7 +97,7 @@ jobs:
           shellcheck -x bin/deploy bin/rollback bin/server-init bin/lib/*.sh \
             .github/scripts/smoke.sh .ddev/commands/host/setup \
             deploy/server/backup/foundry-backup deploy/server/backup/lib/*/*.sh \
-            tests/shell/*.sh
+            tests/shell/*.sh tests/vps/*.sh
 
       - name: Pruebas de foundry-backup (stubs)
         run: tests/shell/backup-test.sh

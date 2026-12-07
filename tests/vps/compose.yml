@@ -1,0 +1,21 @@
+# VPS falso (Debian 13) y destino de copias (rest-server). Lo usa tests/vps/run.sh.
+name: foundry-fake-vps
+
+services:
+  vps:
+    build: .
+    image: foundry-fake-vps
+    hostname: vps
+    ports:
+      - "127.0.0.1:${FAKE_VPS_SSH_PORT:-2222}:22"
+      - "127.0.0.1:${FAKE_VPS_HTTPS_PORT:-8443}:443"
+    volumes:
+      - ../..:/repo:ro
+      - ${FAKE_VPS_KEY:?}.pub:/run/fake-vps/id.pub:ro
+    depends_on:
+      - backup
+
+  backup:
+    image: restic/rest-server:0.14.0
+    environment:
+      DISABLE_AUTHENTICATION: "1"

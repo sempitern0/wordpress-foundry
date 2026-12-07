@@ -1,0 +1,197 @@
+#!/usr/bin/env bash
+#
+# Prueba de punta a punta del despliegue y las copias contra un VPS falso
+# (Debian 13 en Docker, provisionado como dice deploy/README.md).
+#
+#   tests/vps/run.sh           levanta, prueba y lo desmonta todo
+#   tests/vps/run.sh --keep    deja el VPS en marcha para inspeccionarlo
+#                              (https://localhost:8443; para quitarlo:
+#                               FAKE_VPS_KEY=x docker compose -f tests/vps/compose.yml down -v)
+#
+# Requisitos: Docker, DDEV (el build de bin/deploy usa su PHP), rsync, ssh y curl.
+# Puertos locales: FAKE_VPS_SSH_PORT (2222) y FAKE_VPS_HTTPS_PORT (8443).
+#
+# Las releases de prueba se crean con git commit-tree: no tocan ninguna rama
+# ni la copia de trabajo (quedan como objetos sueltos que git gc limpia).
+
+# shellcheck disable=SC2016 # los comandos entre comillas simples se expanden en el VPS
+set -uo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "${HERE}/../.." && pwd)"
+CONF="${HERE}/fake-vps.conf"
+KEEP=false
+[[ "${1:-}" != "--keep" ]] || KEEP=true
+
+export FAKE_VPS_SSH_PORT="${FAKE_VPS_SSH_PORT:-2222}" FAKE_VPS_HTTPS_PORT="${FAKE_VPS_HTTPS_PORT:-8443}"
+SITE_URL="https://localhost:${FAKE_VPS_HTTPS_PORT}"
+DEPLOY_PATH=/srv/www/cliente
+
+WORK="$(mktemp -d)"
+export FAKE_VPS_KEY="${WORK}/id_ed25519"
+ssh-keygen -q -t ed25519 -N "" -C fake-vps -f "${FAKE_VPS_KEY}"
+
+failures=0
+pass() { printf '  \033[32m✓\033[0m %s\n' "$1"; }
+fail() {
+  printf '  \033[31m✗\033[0m %s\n' "$1"
+  failures=$((failures + 1))
+}
+expect() { # expect <descripción> <comando…>
+  local desc="$1"
+  shift
+  if "$@"; then pass "${desc}"; else fail "${desc}"; fi
+}
+step() { printf '\n\033[1m%s\033[0m\n' "$*"; }
+quiet() { # quiet <log> <comando…>: guarda la salida y la muestra solo si falla
+  local out="${WORK}/$1.log"
+  shift
+  "$@" >"${out}" 2>&1
+  local rc=$?
+  ((rc == 0)) || { sed 's/^/    | /' "${out}" | tail -n 25; }
+  return "${rc}"
+}
+
+compose() { docker compose -f "${HERE}/compose.yml" "$@"; }
+vps() { compose exec -T vps "$@"; }
+on_vps() { vps bash -c "$1"; } # comando como root en el VPS
+remote() { # remote <comando>: como deploy por SSH, igual que bin/deploy
+  ssh -p "${FAKE_VPS_SSH_PORT}" -i "${FAKE_VPS_KEY}" -o BatchMode=yes -o StrictHostKeyChecking=no \
+    -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR deploy@127.0.0.1 "$1"
+}
+current_rev() { remote "cat ${DEPLOY_PATH}/current/REVISION"; }
+releases() { remote "ls -1 ${DEPLOY_PATH}/releases | wc -l"; }
+http_code() { curl -sk -4 -o /dev/null -w '%{http_code}' "${SITE_URL}$1"; }
+
+# make_commit <ruta> <contenido> <mensaje> [padre]: commit suelto con un fichero más
+make_commit() {
+  local idx="${WORK}/index" blob tree
+  GIT_INDEX_FILE="${idx}" git -C "${ROOT}" read-tree "${4:-HEAD}"
+  blob="$(printf '%s\n' "$2" | git -C "${ROOT}" hash-object -w --stdin)"
+  GIT_INDEX_FILE="${idx}" git -C "${ROOT}" update-index --add --cacheinfo "100644,${blob},$1"
+  tree="$(GIT_INDEX_FILE="${idx}" git -C "${ROOT}" write-tree)"
+  git -C "${ROOT}" commit-tree "${tree}" -p "${4:-HEAD}" -m "$3"
+}
+
+teardown() {
+  compose down -v --remove-orphans >/dev/null 2>&1
+  rm -rf "${WORK}"
+}
+if [[ "${KEEP}" == true ]]; then trap 'rm -rf "${WORK}"' EXIT; else trap teardown EXIT; fi
+
+git_status_before="$(git -C "${ROOT}" status --porcelain)"
+
+# --- Arranque -----------------------------------------------------------------
+step "Arrancando el VPS falso"
+compose down -v --remove-orphans >/dev/null 2>&1
+quiet up compose up -d --build || exit 1
+for _ in $(seq 1 120); do
+  grep -q '\[fake-vps\] Listo' < <(compose logs vps 2>/dev/null) && break
+  [[ -n "$(compose ps -q vps --status running)" ]] || break
+  sleep 1
+done
+if ! grep -q '\[fake-vps\] Listo' < <(compose logs vps); then
+  compose logs vps | tail -n 30
+  echo "El VPS no ha arrancado"
+  exit 1
+fi
+expect "provisionado con las plantillas del repo" remote true
+
+# --- 1. server-init -----------------------------------------------------------
+step "1. bin/server-init"
+expect "termina bien" quiet server-init "${ROOT}/bin/server-init" "${CONF}"
+expect "crea releases/, shared/uploads/ y shared/.env" \
+  remote "test -d ${DEPLOY_PATH}/releases -a -d ${DEPLOY_PATH}/shared/uploads -a -f ${DEPLOY_PATH}/shared/.env"
+expect "con salts nuevas" remote "! grep -q generateme ${DEPLOY_PATH}/shared/.env"
+env_sum="$(remote "md5sum ${DEPLOY_PATH}/shared/.env")"
+quiet server-init-2 "${ROOT}/bin/server-init" "${CONF}"
+expect "repetirlo no cambia shared/.env" test "$(remote "md5sum ${DEPLOY_PATH}/shared/.env")" = "${env_sum}"
+
+# Paso 7 de deploy/README.md (manual en el servidor): DB_* y permisos.
+on_vps "
+  sed -i -e \"s|^DB_NAME=.*|DB_NAME='cliente'|\" -e \"s|^DB_USER=.*|DB_USER='cliente'|\" \
+    -e \"s|^DB_PASSWORD=.*|DB_PASSWORD='\$(cat /root/db.password)'|\" ${DEPLOY_PATH}/shared/.env
+  chgrp cliente ${DEPLOY_PATH}/shared/.env ${DEPLOY_PATH}/shared/uploads
+  chmod 640 ${DEPLOY_PATH}/shared/.env
+  chmod 2775 ${DEPLOY_PATH}/shared/uploads"
+
+# --- 2. Primer despliegue -----------------------------------------------------
+step "2. Primer despliegue (HEAD) e instalación de WordPress"
+sha1="$(git -C "${ROOT}" rev-parse HEAD)"
+expect "bin/deploy termina bien" quiet deploy-1 "${ROOT}/bin/deploy" "${CONF}" HEAD
+expect "current apunta a la release de HEAD" test "$(current_rev)" = "${sha1}"
+expect "WordPress se instala como deploy" quiet install remote "cd ${DEPLOY_PATH}/current &&
+  wp core install --url=${SITE_URL} --title=FakeVPS --admin_user=admin \
+    --admin_password=$(openssl rand -hex 12) --admin_email=admin@example.com --skip-email &&
+  wp plugin activate --all"
+expect "smoke test del hardening contra el VPS" quiet smoke "${ROOT}/.github/scripts/smoke.sh" "${SITE_URL}"
+
+# --- 3. Segundo despliegue ----------------------------------------------------
+step "3. Segundo despliegue (commit con un fichero más)"
+sha2="$(make_commit web/fake-vps.txt "release-2" "fake-vps: release 2")"
+expect "bin/deploy termina bien (con health check)" quiet deploy-2 "${ROOT}/bin/deploy" "${CONF}" "${sha2}"
+expect "current apunta a la release nueva" test "$(current_rev)" = "${sha2}"
+expect "la web sirve el fichero nuevo" test "$(curl -sk -4 "${SITE_URL}/fake-vps.txt")" = "release-2"
+expect "hay dos releases" test "$(releases)" -eq 2
+expect "lo que no cambia se comparte por hardlink" \
+  test "$(remote "stat -c %i ${DEPLOY_PATH}/releases/*/web/wp/wp-settings.php | sort -u | wc -l")" -eq 1
+
+# --- 4. Despliegue roto -------------------------------------------------------
+step "4. Despliegue roto (mu-plugin con error fatal)"
+sha3="$(make_commit web/app/mu-plugins/zz-fake-vps-broken.php \
+  "<?php throw new Error('release rota a propósito');" "fake-vps: release rota" "${sha2}")"
+quiet deploy-3 "${ROOT}/bin/deploy" "${CONF}" "${sha3}"
+rc=$?
+expect "bin/deploy termina con error" test "${rc}" -ne 0
+expect "se detiene antes del cambio: current no se mueve" test "$(current_rev)" = "${sha2}"
+expect "no deja la release rota ni el bloqueo" \
+  remote "test \$(ls -1 ${DEPLOY_PATH}/releases | wc -l) -eq 2 -a ! -e ${DEPLOY_PATH}/.deploy.lock"
+expect "la web sigue respondiendo" test "$(http_code /)" = 200
+
+# --- 5. Rollback --------------------------------------------------------------
+step "5. bin/rollback"
+expect "termina bien (con health check)" quiet rollback "${ROOT}/bin/rollback" "${CONF}"
+expect "current vuelve a la release anterior" test "$(current_rev)" = "${sha1}"
+expect "la web ya no sirve el fichero de la release 2" test "$(curl -sk -4 -L "${SITE_URL}/fake-vps.txt")" != "release-2"
+
+# --- 6. Copias ----------------------------------------------------------------
+step "6. foundry-backup contra rest-server"
+expect "init" quiet backup-init vps foundry-backup init cliente
+expect "run" quiet backup-run vps foundry-backup run cliente
+snapshots() { vps foundry-backup snapshots cliente 2>/dev/null | grep -c "site:cliente,$1 "; }
+expect "guarda un snapshot de la BD y otro de los ficheros" \
+  bash -c "[[ \$1 -eq 1 && \$2 -eq 1 ]]" _ "$(snapshots db)" "$(snapshots files)"
+expect "avisa de inicio y de éxito" \
+  on_vps 'grep -q "\"event\":\"start\"" /var/log/hook.log && grep -q "\"event\":\"success\"" /var/log/hook.log'
+expect "check" quiet backup-check vps foundry-backup check cliente
+expect "restore-test (restaura y comprueba en una BD temporal)" quiet backup-restore-test vps foundry-backup restore-test cliente
+
+# --- 7. Fallo real ------------------------------------------------------------
+step "7. Copia con la base de datos parada"
+on_vps ': >/var/log/hook.log; mariadb-admin shutdown'
+quiet backup-run-fail vps foundry-backup run cliente
+rc=$?
+expect "termina con error" test "${rc}" -ne 0
+expect "los ficheros se copian igualmente" test "$(snapshots files)" -eq 2
+expect "avisa del fallo indicando la base de datos" \
+  on_vps 'grep -q "\"event\":\"fail\".*base de datos" /var/log/hook.log'
+compose exec -d vps mariadbd-safe --user=mysql >/dev/null
+on_vps 'for _ in $(seq 1 30); do mariadb-admin ping >/dev/null 2>&1 && exit 0; sleep 1; done; exit 1'
+
+# --- 8. Limpieza --------------------------------------------------------------
+if [[ "${KEEP}" == true ]]; then
+  step "8. VPS en marcha (--keep): ${SITE_URL}"
+else
+  step "8. Limpieza"
+  teardown
+  trap - EXIT
+  expect "no quedan contenedores ni volúmenes" test -z "$(compose ps -aq 2>/dev/null)"
+fi
+expect "la copia de trabajo de git no cambia" test "$(git -C "${ROOT}" status --porcelain)" = "${git_status_before}"
+
+echo
+if ((failures > 0)); then
+  echo "${failures} prueba(s) fallida(s)"
+  exit 1
+fi
+echo "Todas las pruebas pasan"

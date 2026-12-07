@@ -237,6 +237,35 @@ Con esta configuración, quien se haga con el control de root del VPS puede borr
 - usa una clave sin permiso de borrado (B2/S3 con *Object Lock* o una application key sin `deleteFiles`), o un `rest-server --append-only`;
 - quita la retención del timer y ejecuta `restic forget --prune` desde tu máquina con otra clave que sí pueda borrar.
 
+## Probar en local sin VPS
+
+`tests/vps/run.sh` levanta un VPS falso (Debian 13 en Docker) y prueba de punta a punta todo lo de este documento. Prepara el servidor siguiendo los pasos de arriba con las plantillas del repo (nginx, php-fpm, `env.production`, `foundry-backup`), así que si una se rompe, la prueba falla.
+
+```bash
+tests/vps/run.sh
+```
+
+En unos 2 minutos (la primera vez algo más, por la imagen) comprueba:
+
+1. `bin/server-init`, también que repetirlo no cambia `shared/.env`;
+2. el primer despliegue, la instalación de WordPress y el smoke test del hardening contra el VPS;
+3. un segundo despliegue con health check, y que lo que no cambia se comparte por hardlink;
+4. un despliegue con un error fatal de PHP: se detiene antes de publicar;
+5. `bin/rollback`;
+6. `foundry-backup init`, `run`, `check` y `restore-test` contra un rest-server, con avisos por webhook;
+7. una copia con la base de datos parada: los ficheros se copian, termina con error y avisa;
+8. la limpieza: no quedan contenedores y la copia de trabajo de git no cambia.
+
+Con `--keep` el VPS sigue en marcha en `https://localhost:8443` para inspeccionarlo. Para quitarlo después:
+
+```bash
+FAKE_VPS_KEY=x docker compose -f tests/vps/compose.yml down -v
+```
+
+Necesita Docker, DDEV, `rsync`, `ssh` y los puertos locales 2222 y 8443 libres (se cambian con `FAKE_VPS_SSH_PORT` y `FAKE_VPS_HTTPS_PORT`). Despliega `HEAD`, es decir, lo que hay **commiteado**. Las releases de prueba son commits sueltos que no tocan ninguna rama.
+
+Lo que no cubre: los timers de systemd y el cron (en el contenedor no hay systemd), certbot y los destinos de copia distintos de rest-server.
+
 ## Notas
 
 - **Cabeceras.** nginx añade HSTS y una CSP en modo *report-only*. Revisa la consola del navegador y, cuando no haya avisos, cambia `Content-Security-Policy-Report-Only` por `Content-Security-Policy`.
