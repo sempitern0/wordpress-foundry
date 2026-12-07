@@ -68,6 +68,25 @@ jobs:
           test -f web/wp/wp-settings.php || { echo "::error::Falta el núcleo de WordPress"; exit 1; }
           test ! -e web/app/plugins/query-monitor || { echo "::error::query-monitor (dev) en el build de producción"; exit 1; }
 
+  shell:
+    name: Shell (shellcheck + pruebas de backup)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: ShellCheck
+        run: |
+          shellcheck -x bin/deploy bin/rollback bin/server-init bin/lib/*.sh \
+            .github/scripts/smoke.sh .ddev/commands/host/setup \
+            deploy/server/backup/foundry-backup deploy/server/backup/lib/*/*.sh \
+            tests/shell/*.sh
+
+      - name: Pruebas de foundry-backup (stubs)
+        run: tests/shell/backup-test.sh
+
   smoke:
     name: Smoke test (WordPress + hardening)
     needs: build

@@ -143,6 +143,8 @@ Las copias se hacen con restic **en el VPS**, una vez al día por sitio. Cada co
 - la base de datos, volcada directamente a restic sin pasar por un fichero temporal (si el volcado falla, no se guarda nada);
 - `shared/`, es decir, `uploads` y `.env`.
 
+Las dos partes son independientes: si falla la base de datos, los ficheros se copian igualmente, pero el servicio termina con error, avisa indicando qué parte ha fallado y no aplica la retención.
+
 El código no se copia: está en git y `bin/deploy` lo reconstruye. Todo va cifrado y se guarda fuera del VPS.
 
 Cada pieza es un **adaptador** que se elige con una variable en `/etc/foundry-backup/<sitio>.env` (plantilla: [site.env.example](server/backup/site.env.example)):
@@ -153,7 +155,7 @@ Cada pieza es un **adaptador** que se elige con una variable en `/etc/foundry-ba
 | `DB_DRIVER` | `mariadb`, `mysql` | `server/backup/lib/databases/` |
 | `NOTIFY_DRIVER` | `none`, `healthchecks`, `webhook` | `server/backup/lib/notifiers/` |
 
-Para añadir otro, crea un fichero en la carpeta correspondiente que defina la misma función que los demás: `backend_configure`, las `db_*` o `notify`. Ya se puede usar por su nombre.
+Para añadir otro, crea un fichero en la carpeta correspondiente que defina la misma función que los demás: `backend_configure`, las `db_*` o `notifier_configure` y `notify`. Ya se puede usar por su nombre.
 
 Por defecto la base de datos se lee de `shared/.env` (`DB_FROM_WP_ENV=true`), así que no hay que repetir credenciales.
 
@@ -191,7 +193,11 @@ Para el destino SFTP, la clave y el `known_hosts` van en `/etc/foundry-backup/` 
 | `foundry-backup@<sitio>.timer` | todos los días a las 03:30 (con un margen aleatorio de 30 min) | copia y retención (por defecto 7 diarias, 4 semanales y 6 mensuales) |
 | `foundry-backup-check@<sitio>.timer` | domingos a las 05:00 | `restic check` leyendo un 5 % de los datos y **restore test**: restaura en una carpeta y una base de datos temporales, comprueba tablas y `siteurl` y lo borra todo |
 
-Ver resultados: `journalctl -u foundry-backup@cliente` y `systemctl list-timers 'foundry-backup*'`. Con `NOTIFY_DRIVER=healthchecks`, el servicio avisa también si la copia **deja de ejecutarse**.
+Ver resultados: `journalctl -u foundry-backup@cliente` y `systemctl list-timers 'foundry-backup*'`.
+
+Avisos: cualquier fallo de `run`, `check` o `restore-test` avisa con las últimas líneas del log. Los avisos de inicio y de éxito solo los manda `run`, así que el check de healthchecks mide la copia diaria y avisa también si **deja de ejecutarse**. Si falta la URL del notificador, el script falla al arrancar, antes de copiar nada.
+
+Los valores de `DB_NAME`, `DB_PREFIX` y `DB_HOST` que llegan de `shared/.env` se validan antes de usarlos: solo letras, números y `_` (el nombre admite también `-` y `$`, y el host `.` y `:puerto`).
 
 ### Restaurar
 

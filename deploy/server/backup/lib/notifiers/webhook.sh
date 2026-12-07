@@ -10,8 +10,9 @@ _json_escape() {
   printf '%s' "${s}"
 }
 
+notifier_configure() { require WEBHOOK_URL; }
+
 notify() {
-  require WEBHOOK_URL
   [[ " ${WEBHOOK_EVENTS:-fail} " == *" $1 "* ]] || return 0
   local body
   body="$(printf '{"site":"%s","host":"%s","event":"%s","message":"%s"}' \
