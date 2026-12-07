@@ -82,9 +82,13 @@ cmd_site() {
   else
     install -d -m 700 /etc/foundry-sites
     (umask 077 && openssl rand -hex 24 >"${PASS_FILE}")
-    mariadb -e "CREATE DATABASE IF NOT EXISTS \`${SITIO}\`;
-      CREATE USER '${SITIO}'@'localhost' IDENTIFIED BY '$(cat "${PASS_FILE}")';
-      GRANT ALL ON \`${SITIO}\`.* TO '${SITIO}'@'localhost';"
+    # El SQL va por stdin: con -e la contraseña quedaría en argv, visible en
+    # /proc/<pid>/cmdline para cualquier usuario del VPS.
+    mariadb <<SQL
+CREATE DATABASE IF NOT EXISTS \`${SITIO}\`;
+CREATE USER '${SITIO}'@'localhost' IDENTIFIED BY '$(<"${PASS_FILE}")';
+GRANT ALL ON \`${SITIO}\`.* TO '${SITIO}'@'localhost';
+SQL
   fi
 
   log "3. php-fpm"
@@ -108,6 +112,26 @@ cmd_site() {
   log "Listo. Ahora, desde tu máquina: bin/server-init <entorno>; después: $0 env ${SITIO}"
 }
 
+# write_db_env <.env>: rellena DB_NAME, DB_USER y DB_PASSWORD solo con builtins
+# de bash (la contraseña no pasa por argv). Reescribe el fichero en su sitio
+# para conservar propietario, grupo y permisos.
+write_db_env() {
+  local env="$1" pass tmp line
+  pass="$(<"${PASS_FILE}")"
+  tmp="$(mktemp "${env}.XXXXXX")"
+  # shellcheck disable=SC2064 # se expande ahora a propósito
+  trap "rm -f '${tmp}'" RETURN
+  while IFS= read -r line || [[ -n "${line}" ]]; do
+    case "${line}" in
+      DB_NAME=*) printf "DB_NAME='%s'\n" "${SITIO}" ;;
+      DB_USER=*) printf "DB_USER='%s'\n" "${SITIO}" ;;
+      DB_PASSWORD=*) printf "DB_PASSWORD='%s'\n" "${pass}" ;;
+      *) printf '%s\n' "${line}" ;;
+    esac
+  done <"${env}" >"${tmp}"
+  cat "${tmp}" >"${env}"
+}
+
 cmd_env() {
   local env="${DEPLOY_PATH}/shared/.env"
   [[ -f "${env}" ]] || die "Falta ${env}: ejecuta antes bin/server-init desde tu máquina"
@@ -115,9 +139,7 @@ cmd_env() {
 
   log "DB_* en ${env}"
   if grep -q "^DB_NAME='CHANGE_ME'" "${env}"; then
-    # La contraseña es hexadecimal: no lleva caracteres especiales para sed.
-    sed -i -e "s|^DB_NAME=.*|DB_NAME='${SITIO}'|" -e "s|^DB_USER=.*|DB_USER='${SITIO}'|" \
-      -e "s|^DB_PASSWORD=.*|DB_PASSWORD='$(cat "${PASS_FILE}")'|" "${env}"
+    write_db_env "${env}"
   else
     warn "DB_NAME ya está rellenado: no se toca"
   fi
