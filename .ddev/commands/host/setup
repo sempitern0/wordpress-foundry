@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-## Description: Deja el proyecto listo para trabajar: .env, contenedores, Composer y WordPress instalado
+## Description: Deja el proyecto listo para trabajar: .env, contenedores, Composer, WordPress y módulos (según foundry.conf)
 ## Usage: setup
 ## Example: "ddev setup"
 
@@ -10,14 +10,17 @@ cd "${DDEV_APPROOT}"
 
 say() { printf '\n\033[1;32m==> %s\033[0m\n' "$*"; }
 
-# 1. Nombre del proyecto DDEV = nombre de la carpeta (útil al clonar la plantilla
-#    para un cliente: evita choques de nombre/URL entre proyectos).
-dir_name="$(basename "$PWD" | tr '[:upper:]_. ' '[:lower:]---' | tr -cd 'a-z0-9-')"
-if [[ -n "${dir_name}" && "${dir_name}" != "${DDEV_PROJECT}" ]]; then
-  say "Renombrando el proyecto DDEV: ${DDEV_PROJECT} -> ${dir_name}"
-  ddev config --project-name="${dir_name}"
+# Manifiesto del sitio: nombre, título, zona horaria, enlaces y módulos.
+# shellcheck source=bin/lib/foundry.sh
+source bin/lib/foundry.sh
+load_foundry
+
+# 1. Proyecto DDEV = SITE_NAME (por defecto, el nombre de la carpeta): evita
+#    choques de nombre/URL entre proyectos de clientes.
+if [[ "${SITE_NAME}" != "${DDEV_PROJECT}" ]]; then
+  say "Renombrando el proyecto DDEV: ${DDEV_PROJECT} -> ${SITE_NAME}"
+  ddev config --project-name="${SITE_NAME}"
 fi
-project="${dir_name:-$DDEV_PROJECT}"
 
 # 2. .env con salts aleatorias (solo si no existe).
 if [[ ! -f .env ]]; then
@@ -49,13 +52,13 @@ else
   say "Instalando WordPress en ${url}"
   ddev wp core install \
     --url="${url}" \
-    --title="${project}" \
+    --title="${SITE_TITLE}" \
     --admin_user=admin \
     --admin_password="${password}" \
-    --admin_email="admin@${project}.ddev.site" \
+    --admin_email="admin@${SITE_NAME}.ddev.site" \
     --skip-email
-  ddev wp option update timezone_string 'Europe/Madrid' >/dev/null
-  ddev wp rewrite structure '/%postname%/' >/dev/null
+  ddev wp option update timezone_string "${TIMEZONE}" >/dev/null
+  ddev wp rewrite structure "${PERMALINKS}" >/dev/null
   # Plugins normales instalados por Composer (los "siempre activos" van en mu-plugins).
   ddev wp plugin activate --all
   cat <<EOF
@@ -65,6 +68,9 @@ else
   (cámbiala con: ddev wp user update admin --user_pass=<nueva>)
 EOF
 fi
+
+# 5. Módulos activos (sus provision.sh son idempotentes: se ejecutan siempre).
+bin/foundry provision
 
 say "Listo"
 printf '  Web:   %s\n  Admin: %s/wp/wp-admin/\n' "${url}" "${url}"

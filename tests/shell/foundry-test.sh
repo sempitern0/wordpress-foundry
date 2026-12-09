@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+#
+# Pruebas del manifiesto (foundry.conf), de bin/foundry y de load_config, con
+# ddev simulado y un módulo de prueba (no hay módulos de ejemplo en la plantilla).
+#   tests/shell/foundry-test.sh
+
+set -uo pipefail
+
+SRC="$(cd "$(dirname "$0")/../.." && pwd)"
+WORK="$(mktemp -d)"
+trap 'rm -rf "${WORK}"' EXIT
+
+failures=0
+pass() { printf '  \033[32m✓\033[0m %s\n' "$1"; }
+fail() {
+  printf '  \033[31m✗\033[0m %s\n' "$1"
+  failures=$((failures + 1))
+}
+expect() { # expect <descripción> <comando…>
+  local desc="$1"
+  shift
+  if "$@"; then pass "${desc}"; else fail "${desc}"; fi
+}
+has() { grep -q -- "$2" <<<"$1"; } # has <texto> <patrón>
+
+# --- Copia mínima del repo en una carpeta con nombre de cliente -------------------
+REPO="${WORK}/Mi_Cliente"
+mkdir -p "${REPO}/bin/lib" "${REPO}/deploy" "${WORK}/bin"
+cp "${SRC}/bin/foundry" "${REPO}/bin/"
+cp "${SRC}/bin/lib/foundry.sh" "${SRC}/bin/lib/common.sh" "${REPO}/bin/lib/"
+cp "${SRC}/foundry.conf" "${REPO}/"
+cp "${SRC}/deploy/production.conf" "${REPO}/deploy/"
+
+mkdir -p "${REPO}/modules/demo/files/web/app/mu-plugins" "${REPO}/modules/otro/files/web"
+cat >"${REPO}/modules/demo/module.conf" <<'EOF'
+DESCRIPTION="Módulo de prueba"
+PACKAGES="wp-plugin/demo:^1.0 wp-plugin/extra"
+DEV_PACKAGES="vendor/demo-dev"
+EOF
+echo '<?php // demo' >"${REPO}/modules/demo/files/web/app/mu-plugins/foundry-demo.php"
+cat >"${REPO}/modules/demo/provision.sh" <<'EOF'
+read -ra wp <<<"${WP:?}"
+"${wp[@]}" option update demo_title "${SITE_TITLE}"
+EOF
+echo 'DESCRIPTION="Otro"' >"${REPO}/modules/otro/module.conf"
+echo 'del módulo' >"${REPO}/modules/otro/files/web/existente.txt"
+mkdir -p "${REPO}/web" && echo 'del cliente' >"${REPO}/web/existente.txt"
+
+# ddev simulado: registra las llamadas; `wp core is-installed` según STUB_WP_INSTALLED.
+cat >"${WORK}/bin/ddev" <<'EOF'
+#!/usr/bin/env bash
+echo "ddev $*" >>"${CALLS}"
+[[ "$*" == "wp core is-installed" ]] && exit "${STUB_WP_INSTALLED:-1}"
+exit 0
+EOF
+chmod +x "${WORK}/bin/ddev"
+export PATH="${WORK}/bin:${PATH}" CALLS="${WORK}/calls"
+
+conf() { sed -i "s|^$1=.*|$1=\"$2\"|" "${REPO}/foundry.conf"; }
+# foundry <args…>: ejecuta bin/foundry; deja OUT y RC
+foundry() {
+  : >"${CALLS}"
+  OUT="$(cd "${REPO}" && bin/foundry "$@" 2>&1)"
+  RC=$?
+}
+
+echo "manifiesto"
+foundry config
+expect "sin SITE_NAME usa el nombre de la carpeta" has "${OUT}" "SITE_NAME *mi-cliente"
+expect "usuario y BD con _ en lugar de -" has "${OUT}" "SITE_SLUG *mi_cliente"
+expect "sin SITE_TITLE usa SITE_NAME" has "${OUT}" "SITE_TITLE *mi-cliente"
+for bad in "SITE_NAME|Mal_Nombre" "SITE_NAME|1cliente" "DOMAIN|https://cliente.com" \
+  "TIMEZONE|Europe/Madrid; rm -rf /" "PERMALINKS|/%postname%/\$(id)" "MODULES|inexistente"; do
+  cp "${REPO}/foundry.conf" "${WORK}/foundry.conf.bak"
+  conf "${bad%%|*}" "${bad#*|}"
+  foundry config
+  expect "rechaza ${bad%%|*}='${bad#*|}'" bash -c "test $RC -ne 0 && grep -q 'no válid\|no existe' <<<\"\$1\"" _ "${OUT}"
+  cp "${WORK}/foundry.conf.bak" "${REPO}/foundry.conf"
+done
+conf SITE_NAME "tienda-pepe"
+conf SITE_TITLE "La tienda de Pepe"
+conf DOMAIN "tiendapepe.es"
+foundry config
+expect "acepta un manifiesto válido" bash -c "test $RC -eq 0 && grep -q 'DOMAIN *tiendapepe.es' <<<\"\$1\"" _ "${OUT}"
+
+echo "módulos"
+foundry module list
+expect "list muestra los módulos con su descripción" has "${OUT}" "demo *Módulo de prueba"
+foundry module enable demo
+expect "enable termina bien" test "${RC}" -eq 0
+expect "instala los paquetes con Composer" \
+  grep -qx "ddev composer require --no-interaction wp-plugin/demo:^1.0 wp-plugin/extra" "${CALLS}"
+expect "y los de desarrollo con --dev" grep -qx "ddev composer require --dev --no-interaction vendor/demo-dev" "${CALLS}"
+expect "copia files/ al repo" test -f "${REPO}/web/app/mu-plugins/foundry-demo.php"
+expect "añade el módulo a MODULES" grep -qx 'MODULES="demo"' "${REPO}/foundry.conf"
+expect "sin WordPress instalado no configura (lo hará ddev setup)" bash -c "! grep -q 'option update' '${CALLS}'"
+foundry module enable demo
+expect "activarlo otra vez no llama a Composer" bash -c "test $RC -eq 0 && ! grep -q composer '${CALLS}'"
+expect "ni duplica MODULES" grep -qx 'MODULES="demo"' "${REPO}/foundry.conf"
+foundry module list
+expect "list marca el activo" has "${OUT}" '^\* demo'
+
+STUB_WP_INSTALLED=0 foundry module enable otro
+expect "no pisa un fichero existente distinto y avisa" \
+  bash -c "test \"\$(cat '${REPO}/web/existente.txt')\" = 'del cliente' && grep -q 'ya existe y es distinto' <<<\"\$1\"" _ "${OUT}"
+expect "un módulo sin paquetes no llama a Composer" bash -c "! grep -q composer '${CALLS}'"
+expect "MODULES acumula los módulos" grep -qx 'MODULES="demo otro"' "${REPO}/foundry.conf"
+foundry module enable nada
+expect "rechaza un módulo que no existe" bash -c "test $RC -ne 0 && grep -q 'No existe el módulo' <<<\"\$1\"" _ "${OUT}"
+foundry module enable '../bin'
+expect "rechaza nombres con rutas" test "${RC}" -ne 0
+
+echo "provision"
+STUB_WP_INSTALLED=0 foundry provision
+expect "ejecuta provision.sh de los activos con WP y el manifiesto" \
+  grep -qx "ddev wp option update demo_title La tienda de Pepe" "${CALLS}"
+
+echo "load_config"
+lc() { # lc <líneas de production.conf…>: carga la config en una subshell; deja OUT y RC
+  printf '%s\n' "$@" >"${WORK}/env.conf"
+  OUT="$(bash -c 'source "$1/bin/lib/common.sh"; load_config "$2" && echo "PATH=${DEPLOY_PATH} URL=${SITE_URL}"' _ "${REPO}" "${WORK}/env.conf" 2>&1)"
+  RC=$?
+}
+lc 'DEPLOY_HOST=vps.test' 'DEPLOY_USER=deploy'
+expect "DEPLOY_PATH y SITE_URL salen del manifiesto" has "${OUT}" "PATH=/srv/www/tienda_pepe URL=https://tiendapepe.es"
+lc 'DEPLOY_HOST=vps.test' 'DEPLOY_USER=deploy' 'DEPLOY_PATH=/srv/www/otra' 'SITE_URL=https://staging.tiendapepe.es/'
+expect "production.conf los puede fijar a mano" has "${OUT}" "PATH=/srv/www/otra URL=https://staging.tiendapepe.es$"
+conf DOMAIN ""
+lc 'DEPLOY_HOST=vps.test' 'DEPLOY_USER=deploy'
+expect "sin DOMAIN ni SITE_URL avisa de qué falta" bash -c "test $RC -ne 0 && grep -q 'pon DOMAIN en foundry.conf' <<<\"\$1\"" _ "${OUT}"
+OUT="$(bash -c 'source "$1/bin/lib/common.sh"; load_config production' _ "${REPO}" 2>&1)"
+expect "la plantilla de production.conf exige rellenar el host" has "${OUT}" "DEPLOY_HOST sigue con CHANGE_ME\|Falta la URL"
+
+echo
+if ((failures > 0)); then
+  echo "${failures} prueba(s) fallida(s)"
+  exit 1
+fi
+echo "Todas las pruebas pasan"

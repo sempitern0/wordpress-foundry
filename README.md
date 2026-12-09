@@ -10,16 +10,43 @@ Plantilla base para webs WordPress de clientes, con [Bedrock](https://roots.io/b
 
 ```bash
 git clone git@github.com:sempitern0/wordpress-foundry.git mi-cliente
-cd mi-cliente && ddev setup
+cd mi-cliente
+```
+
+Rellena [foundry.conf](foundry.conf), el **manifiesto del sitio**: cada dato del cliente se escribe ahí una sola vez y lo usan `ddev setup`, el despliegue y las copias.
+
+```bash
+SITE_NAME="mi-cliente"         # vacío = nombre de la carpeta
+SITE_TITLE="Mi Cliente S.L."
+DOMAIN="micliente.com"         # dominio de producción
+```
+
+Si el sitio lleva algún módulo opcional, actívalo (ver [modules/](modules/README.md)):
+
+```bash
+bin/foundry module list
+```
+
+```bash
+bin/foundry module enable <módulo>
+```
+
+Y arranca:
+
+```bash
+ddev setup
 ```
 
 `ddev setup` lo hace todo y se puede repetir sin miedo:
 
-1. Pone al proyecto DDEV el nombre de la carpeta, así que la web queda en `https://mi-cliente.ddev.site`.
+1. Pone al proyecto DDEV el nombre `SITE_NAME`, así que la web queda en `https://mi-cliente.ddev.site`.
 2. Crea `.env` con salts aleatorias, si no existe.
 3. Arranca los contenedores y ejecuta `composer install`.
-4. Instala WordPress, si no está instalado: usuario `admin` con una contraseña aleatoria que se muestra en pantalla, zona horaria Madrid, enlaces permanentes `/%postname%/` y todos los plugins activados.
-5. Abre el panel de administración.
+4. Instala WordPress, si no está instalado: título `SITE_TITLE`, usuario `admin` con una contraseña aleatoria que se muestra en pantalla, la zona horaria y los enlaces permanentes del manifiesto, y todos los plugins activados.
+5. Configura los módulos activos.
+6. Abre el panel de administración.
+
+`bin/foundry config` muestra el manifiesto tal como se va a usar, ya validado.
 
 Para que sea el repo del cliente, apúntalo a su propio remoto:
 

@@ -94,13 +94,16 @@ jobs:
       - name: ShellCheck
         run: |
           shellcheck --version
-          shellcheck -x bin/deploy bin/rollback bin/server-init bin/lib/*.sh \
+          shellcheck -x bin/deploy bin/rollback bin/server-init bin/foundry bin/lib/*.sh \
             .github/scripts/smoke.sh .ddev/commands/host/setup \
             deploy/server/provision-site.sh deploy/server/backup/foundry-backup deploy/server/backup/lib/*/*.sh \
             tests/shell/*.sh tests/vps/*.sh
 
       - name: Pruebas de foundry-backup (stubs)
         run: tests/shell/backup-test.sh
+
+      - name: Pruebas del manifiesto y los módulos (stubs)
+        run: tests/shell/foundry-test.sh
 
   smoke:
     name: Smoke test (WordPress + hardening)

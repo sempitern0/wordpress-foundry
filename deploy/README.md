@@ -67,7 +67,7 @@ Cierra el acceso por contraseña en `/etc/ssh/sshd_config` (`PasswordAuthenticat
 ### Cada sitio
 
 ```bash
-SITIO=cliente DOMINIO=cliente.com
+SITIO=cliente DOMINIO=cliente.com    # SITE_SLUG y DOMAIN de `bin/foundry config`
 ```
 
 Copia el repo al servidor y, como root y desde su raíz:
@@ -90,7 +90,7 @@ Copia el repo al servidor y, como root y desde su raíz:
 
    Solo crea: lo que ya existe no se toca, así que se puede repetir. Para otra carpeta, otro usuario de despliegue u otra versión de PHP, usa las variables `DEPLOY_PATH`, `DEPLOY_USER` y `PHP_VERSION`.
 
-3. **Desde tu máquina.** Rellena `deploy/production.conf` (host, ruta y URL) y ejecuta:
+3. **Desde tu máquina.** Rellena `deploy/production.conf` con el host del VPS (la ruta y la URL salen de `foundry.conf`: `/srv/www/<sitio>` y `https://<DOMAIN>`) y ejecuta:
 
    ```bash
    bin/server-init production
