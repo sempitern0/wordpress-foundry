@@ -35,3 +35,7 @@ wp-cli.local.yml
 
 # Build temporal de bin/deploy
 /.deploy/
+
+# Volcados de `make db-export` (contienen datos: nunca al repo)
+/db-*.sql
+/db-*.sql.gz

@@ -112,20 +112,26 @@ sudo systemctl restart docker
 
 ## Día a día
 
-| Acción | Comando |
-| --- | --- |
-| Arrancar / parar | `ddev start` / `ddev stop` |
-| Abrir web / panel | `ddev launch` / `ddev launch /wp/wp-admin/` |
-| Añadir un plugin | `ddev composer require wp-plugin/<slug>` |
-| Añadir un tema | `ddev composer require wp-theme/<slug>` |
-| Actualizar dependencias | `ddev composer update` |
-| WP-CLI | `ddev wp <comando>` |
-| Cambiar la contraseña de admin | `ddev wp user update admin --user_pass=<nueva>` |
-| Exportar / importar BD | `ddev export-db -f db.sql.gz` / `ddev import-db -f db.sql.gz` |
-| Lint / tests | `ddev composer lint` / `ddev composer test` |
-| Auditoría de dependencias | `ddev composer audit` |
-| Smoke test del hardening | `.github/scripts/smoke.sh "$(ddev exec printenv DDEV_PRIMARY_URL \| tr -d '\r')"` |
-| Borrar el entorno local (BD incluida) | `ddev delete -O` |
+`make` lista todos los atajos. Son nombres cortos para los comandos de DDEV y del repo, que siguen funcionando igual:
+
+| Acción | Atajo | Comando |
+| --- | --- | --- |
+| Arrancar / apagar el proyecto | `make up` / `make down` | `ddev start` / `ddev stop` |
+| Apagar DDEV entero (todos los proyectos) | `make poweroff` | `ddev poweroff` |
+| Estado y URLs | `make status` | `ddev describe` |
+| Abrir web / panel / correos | `make open` / `make admin` / `make mail` | `ddev launch` / `ddev launch /wp/wp-admin/` / `ddev mailpit` |
+| Terminal en el contenedor / logs | `make shell` / `make logs` | `ddev ssh` / `ddev logs -f` |
+| Añadir un plugin | `make composer c="require wp-plugin/<slug>"` | `ddev composer require wp-plugin/<slug>` |
+| Añadir un tema | `make composer c="require wp-theme/<slug>"` | `ddev composer require wp-theme/<slug>` |
+| Actualizar dependencias | `make composer c=update` | `ddev composer update` |
+| WP-CLI | `make wp c="<comando>"` | `ddev wp <comando>` |
+| Cambiar la contraseña de admin | `make wp c="user update admin --user_pass=<nueva>"` | `ddev wp user update admin --user_pass=<nueva>` |
+| Exportar / importar BD | `make db-export` / `make db-import f=db.sql.gz` | `ddev export-db -f …` / `ddev import-db -f …` |
+| Lint / tests / todo lo rápido | `make lint` / `make test` / `make check` | `ddev composer lint` / `ddev composer test` |
+| Auditoría de dependencias | `make composer c=audit` | `ddev composer audit` |
+| Smoke test del hardening | `make smoke` | `.github/scripts/smoke.sh <url>` |
+| Módulos | `make modules` / `make module m=shop` | `bin/foundry module list` / `… enable shop` |
+| Borrar el entorno local (BD incluida) | (a propósito, sin atajo) | `ddev delete -O` |
 
 Los `<slug>` son los mismos que en wordpress.org; por ejemplo, `wp-plugin/wordpress-seo`.
 
