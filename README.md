@@ -31,6 +31,8 @@ bin/foundry module list
 bin/foundry module enable <módulo>
 ```
 
+Por ejemplo, `bin/foundry module enable shop` añade una tienda WooCommerce configurada para España (IVA, envío, transferencia y contra reembolso).
+
 Y arranca:
 
 ```bash

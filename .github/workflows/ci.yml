@@ -97,7 +97,7 @@ jobs:
           shellcheck -x bin/deploy bin/rollback bin/server-init bin/foundry bin/lib/*.sh \
             .github/scripts/smoke.sh .ddev/commands/host/setup \
             deploy/server/provision-site.sh deploy/server/backup/foundry-backup deploy/server/backup/lib/*/*.sh \
-            tests/shell/*.sh tests/vps/*.sh
+            tests/shell/*.sh tests/vps/*.sh modules/*/*.sh modules/*/tests/*.sh
 
       - name: Pruebas de foundry-backup (stubs)
         run: tests/shell/backup-test.sh
@@ -106,10 +106,16 @@ jobs:
         run: tests/shell/foundry-test.sh
 
   smoke:
-    name: Smoke test (WordPress + hardening)
+    name: Smoke test (${{ matrix.modules || 'sin módulos' }})
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # Cada variante activa sus módulos antes de instalar: el sitio base
+        # sigue probándose tal cual y cada módulo con su propio smoke.
+        modules: ['', 'shop']
     services:
       db:
         image: mariadb:11.8
@@ -127,6 +133,10 @@ jobs:
           --health-retries=20
     env:
       SITE_URL: http://127.0.0.1:8080
+      CI_MODULES: ${{ matrix.modules }}
+      # Sin DDEV: bin/foundry usa composer y wp directamente.
+      FOUNDRY_COMPOSER: composer
+      FOUNDRY_WP: wp
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -148,6 +158,12 @@ jobs:
           path: ${{ steps.composer-cache.outputs.dir }}
           key: composer-${{ runner.os }}-${{ hashFiles('composer.lock') }}
           restore-keys: composer-${{ runner.os }}-
+
+      - name: Activar módulos
+        if: matrix.modules != ''
+        run: |
+          for m in $CI_MODULES; do bin/foundry module enable "$m"; done
+          bin/foundry config
 
       - name: Build de producción
         run: composer install --prefer-dist --no-progress --no-dev --optimize-autoloader
@@ -179,6 +195,7 @@ jobs:
             wp plugin list --status=must-use --field=name | grep -qx "$p" \
               || { echo "::error::mu-plugin $p no cargado"; exit 1; }
           done
+          bin/foundry provision
 
       - name: Arrancar servidor
         run: |
@@ -192,6 +209,12 @@ jobs:
 
       - name: Smoke test
         run: .github/scripts/smoke.sh "$SITE_URL"
+
+      - name: Pedido de prueba (shop)
+        if: contains(matrix.modules, 'shop')
+        run: |
+          product="$(wp wc product create --name='Producto CI' --regular_price=12.10 --user=admin --porcelain)"
+          modules/shop/tests/order.sh "$SITE_URL" "$product"
 
       - name: Log del servidor
         if: failure()

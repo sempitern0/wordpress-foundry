@@ -12,8 +12,10 @@ bin/foundry module enable <nombre> # lo activa en este repo
 ```
 modules/<nombre>/
   module.conf     obligatorio
+  settings.conf   opcional: ajustes del módulo, se añaden a foundry.conf
   files/          opcional: se copia al repo con las mismas rutas
   provision.sh    opcional: configuración con WP-CLI
+  smoke.sh        opcional: comprobaciones para .github/scripts/smoke.sh
 ```
 
 **`module.conf`**
@@ -23,6 +25,8 @@ DESCRIPTION="Una línea para bin/foundry module list"
 PACKAGES="wp-plugin/ejemplo:^1.0"   # composer require (separados por espacios)
 DEV_PACKAGES=""                     # composer require --dev
 ```
+
+**`settings.conf`**: variables con el prefijo del módulo (`SHOP_*`…) y su valor por defecto, comentadas. `enable` las añade una vez al final de `foundry.conf`, bajo `# --- Módulo <nombre> ---`, para que se ajusten por cliente.
 
 **`files/`**: `files/web/app/mu-plugins/foundry-ejemplo.php` acaba en `web/app/mu-plugins/foundry-ejemplo.php`. Si el destino ya existe, no se pisa: se avisa cuando es distinto.
 
@@ -35,15 +39,53 @@ DEV_PACKAGES=""                     # composer require --dev
   "${wp[@]}" option update ejemplo_activo yes
   ```
 
-- `SITE_NAME` y `SITE_TITLE`, del manifiesto.
+- todo el manifiesto: `SITE_NAME`, `SITE_TITLE`, `DOMAIN`… y los ajustes de los módulos.
 
 Activa aquí los plugins del módulo (`"${wp[@]}" plugin activate …`): `ddev setup` solo activa todos los plugins en la instalación inicial, y un módulo puede llegar después.
+
+**`smoke.sh`**: lo carga `.github/scripts/smoke.sh` (con `source`) cuando el módulo está activo. Usa sus funciones: `check <descripción> <obtenido> <esperado>`, `code <url>` (código HTTP), `pass`, `fail`, y las variables `BASE` y `CURL`. Solo lecturas: el smoke también se lanza contra sitios reales.
 
 ## Qué hace `enable`
 
 1. `composer require` de `PACKAGES` y `DEV_PACKAGES`.
-2. Copia `files/`.
+2. Copia `files/` y añade `settings.conf` a `foundry.conf`.
 3. Añade el módulo a `MODULES` en `foundry.conf`. Esto va al final: si un paso anterior falla, el módulo no queda activo y se puede repetir.
 4. Si WordPress ya está instalado, ejecuta su `provision.sh`; si no, lo hará `ddev setup`.
 
 Activarlo dos veces no cambia nada. No hay `disable`: quitar un módulo implica decidir qué pasa con sus datos.
+
+## Sin DDEV
+
+En el CI o en un servidor, cambia los comandos:
+
+```bash
+FOUNDRY_COMPOSER="composer" FOUNDRY_WP="wp" bin/foundry module enable <nombre>
+```
+
+```bash
+FOUNDRY_WP="wp" bin/foundry provision
+```
+
+El CI prueba cada módulo en su propia variante del job `smoke` (matriz `modules`).
+
+## Módulos disponibles
+
+### `shop`: tienda WooCommerce para España
+
+Instala WooCommerce y el mu-plugin `foundry-shop.php`, que quita el asistente, el marketplace, las sugerencias, las promociones y el seguimiento de uso. `provision.sh` aplica en cada `ddev setup`:
+
+- las páginas de tienda, carrito y checkout por bloques y mi cuenta;
+- país y provincia, moneda y formato español (`1.234,56 €`), con precios IVA incluido;
+- IVA al 21 % (estándar), 10 % (clase *Reduced rate*) y 4 % (clase *Superreducido*), sobre la dirección de envío;
+- la zona de envío «España», con tarifa plana y envío gratis desde un importe;
+- las pasarelas de `SHOP_PAYMENTS`.
+
+Ajustes en `foundry.conf`: `SHOP_COUNTRY`, `SHOP_CURRENCY`, `SHOP_PAYMENTS`, `SHOP_FLAT_RATE` (IVA incluido) y `SHOP_FREE_FROM`.
+
+Tenlo en cuenta:
+
+- **Modo «próximamente».** Se quita en desarrollo y staging. En producción la tienda queda oculta hasta que la lances en *WooCommerce → Ajustes → Visibilidad del sitio*.
+- **Transferencia.** Los datos de la cuenta bancaria los rellena el cliente en *Pagos → Transferencia bancaria*.
+- **Productos.** No crea productos de ejemplo.
+- **Idioma.** La tienda sale en inglés hasta que la plantilla instale idiomas.
+- **Pruebas.** `tests/order.sh <url> <id-producto>` hace un pedido real por la Store API y comprueba IVA, envío y pasarela. Crea pedidos: nunca contra producción.

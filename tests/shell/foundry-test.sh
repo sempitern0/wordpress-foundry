@@ -41,7 +41,9 @@ echo '<?php // demo' >"${REPO}/modules/demo/files/web/app/mu-plugins/foundry-dem
 cat >"${REPO}/modules/demo/provision.sh" <<'EOF'
 read -ra wp <<<"${WP:?}"
 "${wp[@]}" option update demo_title "${SITE_TITLE}"
+"${wp[@]}" option update demo_color "${DEMO_COLOR}"
 EOF
+printf '%s\n' '# Ajustes del módulo demo' 'DEMO_COLOR="azul"' >"${REPO}/modules/demo/settings.conf"
 echo 'DESCRIPTION="Otro"' >"${REPO}/modules/otro/module.conf"
 echo 'del módulo' >"${REPO}/modules/otro/files/web/existente.txt"
 mkdir -p "${REPO}/web" && echo 'del cliente' >"${REPO}/web/existente.txt"
@@ -90,13 +92,15 @@ foundry module enable demo
 expect "enable termina bien" test "${RC}" -eq 0
 expect "instala los paquetes con Composer" \
   grep -qx "ddev composer require --no-interaction wp-plugin/demo:^1.0 wp-plugin/extra" "${CALLS}"
-expect "y los de desarrollo con --dev" grep -qx "ddev composer require --dev --no-interaction vendor/demo-dev" "${CALLS}"
+expect "y los de desarrollo con --dev" grep -qx "ddev composer require --no-interaction --dev vendor/demo-dev" "${CALLS}"
 expect "copia files/ al repo" test -f "${REPO}/web/app/mu-plugins/foundry-demo.php"
 expect "añade el módulo a MODULES" grep -qx 'MODULES="demo"' "${REPO}/foundry.conf"
+expect "añade sus ajustes a foundry.conf" grep -qx 'DEMO_COLOR="azul"' "${REPO}/foundry.conf"
 expect "sin WordPress instalado no configura (lo hará ddev setup)" bash -c "! grep -q 'option update' '${CALLS}'"
 foundry module enable demo
 expect "activarlo otra vez no llama a Composer" bash -c "test $RC -eq 0 && ! grep -q composer '${CALLS}'"
 expect "ni duplica MODULES" grep -qx 'MODULES="demo"' "${REPO}/foundry.conf"
+expect "ni sus ajustes" test "$(grep -c '^# --- Módulo demo ---$' "${REPO}/foundry.conf")" -eq 1
 foundry module list
 expect "list marca el activo" has "${OUT}" '^\* demo'
 
@@ -114,6 +118,29 @@ echo "provision"
 STUB_WP_INSTALLED=0 foundry provision
 expect "ejecuta provision.sh de los activos con WP y el manifiesto" \
   grep -qx "ddev wp option update demo_title La tienda de Pepe" "${CALLS}"
+conf DEMO_COLOR "verde"
+STUB_WP_INSTALLED=0 foundry provision
+expect "provision recibe los ajustes del módulo (también los cambiados)" \
+  grep -qx "ddev wp option update demo_color verde" "${CALLS}"
+
+echo "sin DDEV (CI, servidor)"
+cat >"${WORK}/bin/composer" <<'STUB'
+#!/usr/bin/env bash
+echo "composer $*" >>"${CALLS}"
+STUB
+cat >"${WORK}/bin/wp" <<'STUB'
+#!/usr/bin/env bash
+echo "wp $*" >>"${CALLS}"
+[[ "$*" != "core is-installed" ]]
+STUB
+chmod +x "${WORK}/bin/composer" "${WORK}/bin/wp"
+mkdir -p "${REPO}/modules/tercero"
+echo 'PACKAGES="wp-plugin/tercero"' >"${REPO}/modules/tercero/module.conf"
+FOUNDRY_COMPOSER=composer FOUNDRY_WP=wp foundry module enable tercero
+expect "FOUNDRY_COMPOSER cambia el comando de Composer" \
+  bash -c "grep -qx 'composer require --no-interaction wp-plugin/tercero' '${CALLS}' && ! grep -q '^ddev' '${CALLS}'"
+FOUNDRY_WP=wp foundry provision
+expect "FOUNDRY_WP cambia el comando de WP-CLI de los módulos" grep -qx "wp option update demo_color verde" "${CALLS}"
 
 echo "load_config"
 lc() { # lc <líneas de production.conf…>: carga la config en una subshell; deja OUT y RC

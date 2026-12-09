@@ -58,6 +58,18 @@ else
   fail "Error de login genérico"
 fi
 
+# Comprobaciones de los módulos activos: modules/<m>/smoke.sh se carga aquí y
+# usa BASE, CURL, code, check, pass y fail (ver modules/README.md).
+# shellcheck source=bin/lib/foundry.sh
+source "$(dirname "$0")/../../bin/lib/foundry.sh"
+load_foundry
+for m in ${MODULES}; do
+  [[ -f "${FOUNDRY_MODULES_DIR}/${m}/smoke.sh" ]] || continue
+  echo "Módulo ${m}"
+  # shellcheck source=/dev/null
+  source "${FOUNDRY_MODULES_DIR}/${m}/smoke.sh"
+done
+
 echo
 if ((failures > 0)); then
   echo "${failures} comprobación(es) fallida(s)"
