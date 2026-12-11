@@ -36,6 +36,22 @@ PHP_VERSION="${PHP_VERSION:-8.4}"
 [[ "${PHP_VERSION}" =~ ^[0-9]+\.[0-9]+$ ]] || die "PHP_VERSION inválida: ${PHP_VERSION}"
 ((EUID == 0)) || die "Ejecútalo como root"
 PASS_FILE="/etc/foundry-sites/${SITIO}.db-password"
+# Marca de que la cuenta ${SITIO} la creó este script para un sitio.
+SITE_MARK="/etc/foundry-sites/${SITIO}.site"
+
+# El sitio es usuario, grupo (al que se une DEPLOY_USER) y base de datos: nunca
+# una cuenta o base del sistema. Con "sudo" o "adm", usermod daría a deploy esos
+# privilegios.
+case "${SITIO}" in
+  adm | admin | audio | backup | bin | cdrom | certbot | daemon | deploy | dialout | dip | disk | docker | floppy | \
+    games | gnats | information_schema | input | irc | kmem | list | lp | lxd | mail | man | mariadb | messagebus | \
+    mysql | netdev | news | nginx | nobody | nogroup | operator | performance_schema | plugdev | polkitd | postfix | \
+    proxy | render | root | sasl | shadow | src | ssh | sshd | staff | sudo | sync | sys | syslog | tape | tty | \
+    ubuntu | users | utmp | uucp | video | voice | wheel | www | www_data | systemd_* | debian_* | mysql_* | mariadb_*)
+    die "El nombre ${SITIO} es de una cuenta o base de datos del sistema: elige otro SITE_NAME"
+    ;;
+esac
+[[ "${SITIO}" != "${DEPLOY_USER}" ]] || die "El sitio no puede llamarse como DEPLOY_USER (${DEPLOY_USER})"
 
 # reload <servicio>: con systemd recarga; sin él (contenedores) lo deja al llamante.
 reload() {
@@ -66,8 +82,16 @@ cmd_site() {
   certbot certonly --webroot -w /var/www/html -d ${dominio} -d www.${dominio}"
 
   log "1. Usuario del sitio (${SITIO}) y ${DEPLOY_PATH}"
-  id -u "${SITIO}" >/dev/null 2>&1 ||
+  install -d -m 700 /etc/foundry-sites
+  if id -u "${SITIO}" >/dev/null 2>&1; then
+    # Solo una cuenta creada aquí (marca, o contraseña de BD de versiones anteriores).
+    [[ -f "${SITE_MARK}" || -f "${PASS_FILE}" ]] ||
+      die "Ya existe la cuenta ${SITIO} y no es de un sitio: elige otro SITE_NAME"
+  else
+    ! getent group "${SITIO}" >/dev/null || die "Ya existe el grupo ${SITIO} y no es de un sitio: elige otro SITE_NAME"
     useradd --system --no-create-home --shell /usr/sbin/nologin "${SITIO}"
+  fi
+  touch "${SITE_MARK}"
   usermod -aG "${SITIO}" "${DEPLOY_USER}"
   install -d -m 755 /srv/www
   [[ -d "${DEPLOY_PATH}" ]] || install -d -o "${DEPLOY_USER}" -g "${DEPLOY_USER}" -m 755 "${DEPLOY_PATH}"
@@ -80,7 +104,6 @@ cmd_site() {
   elif [[ "${exists}" != 0 ]]; then
     die "El usuario de MariaDB ${SITIO} ya existe pero no hay ${PASS_FILE}: créalo con su contraseña"
   else
-    install -d -m 700 /etc/foundry-sites
     (umask 077 && openssl rand -hex 24 >"${PASS_FILE}")
     # El SQL va por stdin: con -e la contraseña quedaría en argv, visible en
     # /proc/<pid>/cmdline para cualquier usuario del VPS.

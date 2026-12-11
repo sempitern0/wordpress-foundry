@@ -70,6 +70,8 @@ Cierra el acceso por contraseña en `/etc/ssh/sshd_config` (`PasswordAuthenticat
 SITIO=cliente DOMINIO=cliente.com    # SITE_SLUG y DOMAIN de `bin/foundry config`
 ```
 
+El sitio es a la vez usuario, grupo (al que se une `deploy`) y base de datos, así que `provision-site.sh` rechaza nombres del sistema (`root`, `sudo`, `adm`, `www-data`, `mysql`…) y cualquier cuenta o grupo que no haya creado él (lo marca en `/etc/foundry-sites/<sitio>.site`).
+
 Copia el repo al servidor y, como root y desde su raíz:
 
 1. **Certificado.** nginx tiene que servir `/.well-known/acme-challenge/` desde `/var/www/html`; el sitio `default` de Debian ya lo hace.
