@@ -6,6 +6,7 @@
     "web/app/languages",
     "web/app/plugins",
     "web/app/themes/twentytwentyfive",
+    "web/app/themes/hello-elementor",
     "web/app/upgrade",
     ".deploy"
   ],

@@ -132,7 +132,7 @@ expect "current apunta a la release de HEAD" test "$(current_rev)" = "${sha1}"
 expect "WordPress se instala como deploy" quiet install remote "cd ${DEPLOY_PATH}/current &&
   wp core install --url=${SITE_URL} --title=FakeVPS --admin_user=admin \
     --admin_password=$(openssl rand -hex 12) --admin_email=admin@example.com --skip-email &&
-  wp plugin activate --all"
+  for plugin in \$(wp plugin list --status=inactive --field=name); do wp plugin activate \$plugin || exit 1; done"
 expect "smoke test del hardening contra el VPS" quiet smoke "${ROOT}/.github/scripts/smoke.sh" "${SITE_URL}"
 
 # --- 3. Segundo despliegue ----------------------------------------------------
@@ -195,6 +195,14 @@ if (cd "${ROOT}" && ddev wp core is-installed >/dev/null 2>&1); then
   expect "guarda la copia previa y borra el volcado subido" remote \
     "gunzip -c ${DEPLOY_PATH}/shared/backups/*-antes.sql.gz | grep -q 'Antes del push' && ! ls ${DEPLOY_PATH}/shared/backups/*-push.sql.gz 2>/dev/null"
   expect "la portada responde" test "$(http_code /)" = 200
+  x_cache() { curl -sk -o /dev/null -D - "${SITE_URL}$1" | tr -d '\r' | sed -n 's/^x-cache: //Ip'; }
+  x_cache / >/dev/null
+  expect "la caché de páginas sirve la portada" test "$(x_cache /)" = HIT
+  if (cd "${ROOT}" && ddev wp plugin is-active woocommerce >/dev/null 2>&1); then
+    cart="$(remote_wp "eval 'echo wp_make_link_relative(wc_get_cart_url());'")"
+    x_cache "${cart}" >/dev/null
+    expect "la caché nunca guarda el carrito" test "$(x_cache "${cart}")" != HIT
+  fi
 else
   echo "  - omitido: ejecuta antes ddev setup"
 fi

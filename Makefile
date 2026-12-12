@@ -9,6 +9,7 @@ c ?=
 f ?=
 m ?=
 env ?= production
+u ?=
 ref ?= main
 
 ##@ Contenedores
@@ -63,6 +64,9 @@ modules: ## Lista los módulos disponibles (* = activo)
 module: ## Activa un módulo: make module m=shop
 	@test -n "$(m)" || { echo "Uso: make module m=<módulo>  (ver: make modules)"; exit 1; }
 	bin/foundry module enable $(m)
+
+client-docs: ## Crea docs/cliente/: correo, guía del panel y lista de lanzamiento [u=https://…]
+	bin/foundry client-docs $(u)
 
 ##@ Base de datos
 
@@ -119,6 +123,6 @@ help: ## Esta ayuda
 		/^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) } \
 		/^[a-z-]+:.*## / { printf "  \033[36mmake %-12s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
 
-.PHONY: up down restart poweroff status logs shell setup open admin mail wp composer config modules \
+.PHONY: up down restart poweroff status logs shell setup open admin mail wp composer config modules client-docs \
 	module db-export db-import snapshot lint fix test test-shell smoke check test-vps deploy push-content rollback \
 	releases help

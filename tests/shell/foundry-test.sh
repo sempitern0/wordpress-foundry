@@ -29,8 +29,10 @@ mkdir -p "${REPO}/bin/lib" "${REPO}/deploy" "${WORK}/bin"
 cp "${SRC}/bin/foundry" "${REPO}/bin/"
 cp "${SRC}/bin/lib/foundry.sh" "${SRC}/bin/lib/common.sh" "${REPO}/bin/lib/"
 cp "${SRC}/foundry.conf" "${REPO}/"
+cp -r "${SRC}/base" "${REPO}/"
+mkdir -p "${REPO}/docs" && cp -r "${SRC}/docs/plantillas" "${REPO}/docs/"
 # En el repo de un cliente el manifiesto está relleno: se prueba con uno vacío.
-sed -i -e '/^# --- Módulo /,$d' -e 's/^\(SITE_NAME\|SITE_TITLE\|DOMAIN\|MODULES\)=.*/\1=""/' "${REPO}/foundry.conf"
+sed -i -e '/^# --- Módulo /,$d' -e 's/^\(SITE_NAME\|SITE_TITLE\|DOMAIN\|ADMIN_USER\|ADMIN_EMAIL\|MODULES\)=.*/\1=""/' "${REPO}/foundry.conf"
 cp "${SRC}/deploy/production.conf" "${REPO}/deploy/"
 sed -i 's/^DEPLOY_HOST=.*/DEPLOY_HOST="CHANGE_ME.example.com"/' "${REPO}/deploy/production.conf"
 
@@ -74,7 +76,8 @@ foundry config
 expect "sin SITE_NAME usa el nombre de la carpeta" has "${OUT}" "SITE_NAME *mi-cliente"
 expect "usuario y BD con _ en lugar de -" has "${OUT}" "SITE_SLUG *mi_cliente"
 expect "sin SITE_TITLE usa SITE_NAME" has "${OUT}" "SITE_TITLE *mi-cliente"
-for bad in "SITE_NAME|Mal_Nombre" "SITE_NAME|1cliente" "DOMAIN|https://cliente.com" \
+expect "sin ADMIN_* usa admin y un correo local" has "${OUT}" "ADMIN_EMAIL *admin@mi-cliente.ddev.site"
+for bad in "ADMIN_USER|Mal usuario" "ADMIN_EMAIL|sin-arroba" "LOCALE|español" "BRAND_COLOR|rojo" "SITE_NAME|Mal_Nombre" "SITE_NAME|1cliente" "DOMAIN|https://cliente.com" \
   "TIMEZONE|Europe/Madrid; rm -rf /" "PERMALINKS|/%postname%/\$(id)" "MODULES|inexistente"; do
   cp "${REPO}/foundry.conf" "${WORK}/foundry.conf.bak"
   conf "${bad%%|*}" "${bad#*|}"
@@ -119,12 +122,28 @@ expect "rechaza nombres con rutas" test "${RC}" -ne 0
 
 echo "provision"
 STUB_WP_INSTALLED=0 foundry provision
+expect "configura la base antes que los módulos" bash -c \
+  "test \"\$(grep -n 'plugin activate contact-form-7' '${CALLS}' | cut -d: -f1)\" -lt \"\$(grep -n 'demo_title' '${CALLS}' | cut -d: -f1)\""
+expect "la base recibe el título y los colores del manifiesto" \
+  grep -q "eval-file - title=La tienda de Pepe color=#[0-9a-f]* accent=#[0-9a-f]* locale=es_ES" "${CALLS}"
 expect "ejecuta provision.sh de los activos con WP y el manifiesto" \
   grep -qx "ddev wp option update demo_title La tienda de Pepe" "${CALLS}"
 conf DEMO_COLOR "verde"
 STUB_WP_INSTALLED=0 foundry provision
 expect "provision recibe los ajustes del módulo (también los cambiados)" \
   grep -qx "ddev wp option update demo_color verde" "${CALLS}"
+
+echo "client-docs"
+foundry client-docs
+guide="${REPO}/docs/cliente/guia-panel.html"
+expect "usa el dominio del manifiesto" grep -q 'https://tiendapepe.es/wp/wp-admin/' "${guide}"
+expect "no deja marcas sin sustituir" bash -c "! grep -rqE '__[A-Z]+__|<!-- (si|fin)' '${REPO}/docs/cliente'"
+expect "sin Elementor explica el editor de bloques" bash -c "grep -q 'Reemplazar' '${guide}' && ! grep -q Elementor '${guide}'"
+echo 'editado' >"${guide}"
+foundry client-docs https://otra.example.com
+expect "no pisa lo que ya existe" grep -qx editado "${guide}"
+foundry client-docs 'javascript:alert(1)'
+expect "rechaza una URL no válida" test "${RC}" -ne 0
 
 echo "sin DDEV (CI, servidor)"
 cat >"${WORK}/bin/composer" <<'STUB'

@@ -62,6 +62,8 @@ ddev composer require wp-theme/<slug>
 
 y añade `web/app/themes/<slug>/` a `.gitignore`. Los temas, al contrario que los plugins, no se ignoran solos.
 
+**Fuentes.** Sírvelas desde el tema (`.woff2` en `assets/fonts/`), no desde Google Fonts: así la IP del visitante no sale de la web y no hay que declararlo en la política de privacidad.
+
 ## Plugins
 
 ### De wordpress.org
@@ -98,15 +100,13 @@ No están en Composer. Descomprime el plugin en `web/app/plugins/<plugin>/` y a�
 
 ## Idioma
 
-`ddev setup` instala WordPress en inglés. Para pasarlo a español:
+`ddev setup` instala el idioma de `LOCALE` (`foundry.conf`). Al añadir plugins o temas, trae sus traducciones:
 
 ```bash
-ddev wp language core install es_ES --activate
-ddev wp language plugin install --all es_ES
-ddev wp language theme install --all es_ES
+bin/foundry language
 ```
 
-Commitea `web/app/languages/` (unos 6 MB): así las traducciones llegan al servidor. Repite los dos últimos comandos cuando añadas plugins o temas.
+Commitea `web/app/languages/` (unos 6 MB): así las traducciones llegan al servidor. Si el idioma ya está puesto, cambiar `LOCALE` no lo cambia: hazlo en *Ajustes → Generales*.
 
 ## Actualizar
 

@@ -5,6 +5,7 @@ Plantilla base para webs WordPress de clientes, con [Bedrock](https://roots.io/b
 - **Un repo por cliente**, creado a partir de esta plantilla.
 - WordPress, plugins y temas se instalan **con Composer**. El cliente edita contenido, pero no instala código (`DISALLOW_FILE_MODS`).
 - La configuración de cada entorno vive en `.env`, que nunca se versiona.
+- Analíticas, formulario de contacto, SEO, registro de actividad, textos legales y marca del cliente vienen **ya configurados**: sirve igual para una empresa, una clínica, un restaurante o una tienda.
 
 ## El recorrido completo
 
@@ -36,6 +37,11 @@ cd mi-cliente && git remote rename origin plantilla
 SITE_NAME="mi-cliente"         # vacío = nombre de la carpeta
 SITE_TITLE="Mi Cliente S.L."
 DOMAIN="micliente.com"         # dominio de producción; puede quedar vacío por ahora
+ADMIN_USER="tu-nombre"         # vacío = admin
+ADMIN_EMAIL="tu@correo.com"    # recibe los mensajes del formulario
+LOCALE="es_ES"                 # vacío = inglés
+BRAND_COLOR="#1d2327"          # login, panel, sitemap y guía del cliente
+BRAND_ACCENT="#2271b1"
 ```
 
 **3. Arranca:**
@@ -44,12 +50,16 @@ DOMAIN="micliente.com"         # dominio de producción; puede quedar vacío por
 ddev setup
 ```
 
-Al terminar abre el panel. **Apunta la contraseña de `admin`**: se muestra una sola vez. La web queda en `https://mi-cliente.ddev.site`.
+Al terminar abre el panel. **Apunta la contraseña del administrador**: se muestra una sola vez. La web queda en `https://mi-cliente.ddev.site`.
 
-**4. Activa módulos**, solo si los necesitas y siempre después de `ddev setup`. `shop` añade una tienda WooCommerce configurada para España ([modules/](modules/README.md)):
+**4. Activa módulos**, solo si los necesitas y siempre después de `ddev setup`. `shop` añade una tienda WooCommerce configurada para España, y `elementor`, el editor visual Elementor ([modules/](modules/README.md)):
 
 ```bash
 bin/foundry module enable shop
+```
+
+```bash
+bin/foundry module enable elementor
 ```
 
 **5. Guarda el punto de partida** en el repo del cliente (créalo antes, vacío y privado):
@@ -71,8 +81,8 @@ Se puede repetir sin miedo: no toca el `.env` ni un WordPress ya instalado.
 1. Pone al proyecto DDEV el nombre `SITE_NAME` (cambia `.ddev/config.yaml`: commitéalo).
 2. Crea `.env` con salts aleatorias.
 3. Arranca los contenedores y ejecuta `composer install`.
-4. Instala WordPress en inglés, con el título, la zona horaria y los enlaces permanentes del manifiesto, y activa los plugins.
-5. Configura los módulos activos.
+4. Instala WordPress con los datos del manifiesto, en su idioma, y activa los plugins.
+5. Configura la base ([qué incluye](#qué-trae-de-serie)) y los módulos activos. Rellena lo que falta; **no pisa lo que cambies en el panel**.
 
 `bin/foundry config` muestra el manifiesto ya validado.
 
@@ -150,6 +160,8 @@ Referencia rápida. El flujo de trabajo está en [docs/desarrollo.md](docs/desar
 | Auditoría de dependencias | `make composer c=audit` | `ddev composer audit` |
 | Smoke test del hardening | `make smoke` | `.github/scripts/smoke.sh <url>` |
 | Módulos | `make modules` / `make module m=shop` | `bin/foundry module list` / `… enable shop` |
+| Documentos para el cliente | `make client-docs u=https://…` | `bin/foundry client-docs https://…` |
+| Traducciones de plugins nuevos | | `bin/foundry language` |
 | Borrar el entorno local (BD incluida) | (a propósito, sin atajo) | `ddev delete -O` |
 
 Los `<slug>` son los mismos que en wordpress.org; por ejemplo, `wp-plugin/wordpress-seo`.
@@ -163,6 +175,7 @@ Los `<slug>` son los mismos que en wordpress.org; por ejemplo, `wp-plugin/wordpr
 - No se muestra la versión de WordPress.
 - El login da un error genérico, sin decir si el usuario existe.
 - Contraseñas de aplicación desactivadas.
+- Contraseñas de 12 caracteres o más, sin el nombre de usuario dentro (en local no se exige).
 - Cabeceras `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` y `Permissions-Policy`.
 - Nadie puede instalar ni editar plugins o temas desde el panel, tampoco en local (`DISALLOW_FILE_MODS`, `DISALLOW_FILE_EDIT`).
 - Admin solo por HTTPS en producción (`FORCE_SSL_ADMIN`) y máximo 10 revisiones por entrada.
@@ -176,7 +189,33 @@ Para reactivar algo en un cliente concreto, crea un mu-plugin propio (`web/app/m
 | Two Factor | 2FA (TOTP, email, códigos de respaldo), en el perfil de cada usuario | siempre activo (mu-plugin) |
 | Limit Login Attempts Reloaded | bloquea IPs tras varios logins fallidos | siempre activo (mu-plugin) |
 | FluentSMTP | envío de correo por SMTP o API | plugin normal |
+| Koko Analytics | visitas sin cookies ni terceros: no necesita aviso de cookies | plugin normal |
+| Contact Form 7 | formulario de contacto | plugin normal |
+| The SEO Framework | títulos, descripciones, sitemap y datos de la empresa | plugin normal |
+| Simple History | quién cambió qué en el panel, durante 90 días | plugin normal |
 | Query Monitor | depuración | solo en local (`require-dev`) |
+
+**Configurado desde el primer `ddev setup`** (`base/`)
+
+- **Estadísticas** (`foundry-defaults.php`): sin cookies, sin guardar la IP y sin contar al equipo. Los editores ven el resumen. Necesitan wp-cron.
+- **Contacto** (`foundry-contact.php`): página y formulario con los datos mínimos, trampa antispam, casilla de privacidad y texto básico de protección de datos. Los mensajes llegan al correo del sitio y **no se guardan en el panel**. Solo carga CSS y JS donde hay formulario.
+- **Textos legales**, si `LOCALE` es español: borradores del aviso legal y de la política de privacidad, acordes con lo que trae la plantilla. Lo que va entre `[corchetes]` lo da el cliente, y **los revisa su asesoría** antes de publicarlos.
+- **Marca** (`foundry-branding.php`): login y panel con el logo y los colores del cliente, sin avisos de WordPress.
+- **Rendimiento**: fotos JPEG servidas en WebP y `<head>` sin emojis ni enlaces inútiles.
+
+Para cambiar algo en un cliente, añade el filtro en `web/app/mu-plugins/cliente.php`:
+
+| Filtro | Por defecto |
+| --- | --- |
+| `foundry_password_min_length` | `12` |
+| `foundry_history_days` | `90` |
+| `foundry_webp_uploads` | `true` |
+| `foundry_branding` | `true` |
+| `foundry_contact_assets` | solo en páginas con formulario |
+
+**Documentos para el cliente**
+
+`bin/foundry client-docs https://…` crea en `docs/cliente/` el correo de entrega con todo lo que hay que pedirle, una guía del panel de dos páginas con sus colores (adaptada a Elementor o al editor de bloques) y la lista de lanzamiento. Complétalos y commitéalos en el repo del cliente.
 
 Un plugin queda **siempre activo** (el cliente no puede desactivarlo) si lo añades a la lista de `extra.installer-paths."web/app/mu-plugins/{$name}/"` en `composer.json` antes de instalarlo con `composer require`. Si ya estaba instalado, después ejecuta `ddev composer reinstall wp-plugin/<slug>`.
 
@@ -187,7 +226,7 @@ Un plugin queda **siempre activo** (el cliente no puede desactivarlo) si lo aña
 `.github/workflows/ci.yml` se ejecuta en cada pull request, en cada push a `main`, los lunes a las 06:00 UTC y a mano:
 
 - **build**: valida `composer.json`, instala, pasa lint (Pint) y tests (Pest), ejecuta `composer audit` y hace un build de producción (`--no-dev`).
-- **smoke**: monta WordPress con MariaDB en modo `staging` y lanza `.github/scripts/smoke.sh`, que comprueba el hardening (XML-RPC, enumeración de usuarios, cabeceras…).
+- **smoke**: monta WordPress con MariaDB en modo `staging` y lanza `.github/scripts/smoke.sh`, que comprueba el hardening (XML-RPC, enumeración de usuarios, cabeceras…), la privacidad y el formulario. También que `bin/foundry provision` se pueda repetir.
 
 Las acciones van fijadas por SHA y Dependabot las actualiza cada semana.
 
@@ -229,14 +268,15 @@ web/wp/                    núcleo de WordPress (lo instala Composer, no se vers
 .ddev/                     configuración de DDEV y el comando `ddev setup`
 .github/                   CI (workflow, smoke test, Dependabot)
 bin/                       deploy, push-content, rollback y server-init
-docs/                      guía de desarrollo
-modules/                   funcionalidades opcionales (tienda…)
+docs/                      guía de desarrollo y plantillas de documentos para el cliente
+base/                      configuración común a todos los proyectos
+modules/                   funcionalidades opcionales (tienda, Elementor…)
 foundry.conf               manifiesto del sitio
 deploy/                    configuración por entorno y plantillas del servidor
 .env                       credenciales y URLs del entorno (no se versiona)
 ```
 
-Tampoco se versionan `vendor/`, `web/app/uploads/*` ni nada de `web/app/plugins/`. Los temas de `web/app/themes/` sí, salvo `twentytwentyfive`. Para versionar un plugin propio o ignorar un tema de Composer, ver [docs/desarrollo.md](docs/desarrollo.md).
+Tampoco se versionan `vendor/`, `web/app/uploads/*` ni nada de `web/app/plugins/`. Los temas de `web/app/themes/` sí, salvo `twentytwentyfive` y `hello-elementor`. Para versionar un plugin propio o ignorar un tema de Composer, ver [docs/desarrollo.md](docs/desarrollo.md).
 
 ## Hoja de ruta
 

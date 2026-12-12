@@ -4,6 +4,7 @@ web/app/plugins/*
 # Ignore Composer-installed mu-plugin directories; single-file mu-plugins are tracked intentionally
 web/app/mu-plugins/*/
 web/app/themes/twentytwentyfive/
+web/app/themes/hello-elementor/
 web/app/upgrade
 web/app/uploads/*
 !web/app/uploads/.gitkeep
@@ -39,3 +40,6 @@ wp-cli.local.yml
 # Volcados de `make db-export` (contienen datos: nunca al repo)
 /db-*.sql
 /db-*.sql.gz
+
+# Metadatos que Windows añade a los ficheros descargados
+*:Zone.Identifier

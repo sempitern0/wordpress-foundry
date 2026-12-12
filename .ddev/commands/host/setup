@@ -53,23 +53,29 @@ else
   ddev wp core install \
     --url="${url}" \
     --title="${SITE_TITLE}" \
-    --admin_user=admin \
+    --admin_user="${ADMIN_USER}" \
     --admin_password="${password}" \
-    --admin_email="admin@${SITE_NAME}.ddev.site" \
+    --admin_email="${ADMIN_EMAIL}" \
     --skip-email
   ddev wp option update timezone_string "${TIMEZONE}" >/dev/null
   ddev wp rewrite structure "${PERMALINKS}" >/dev/null
   # Plugins normales instalados por Composer (los "siempre activos" van en mu-plugins).
-  ddev wp plugin activate --all
+  bin/foundry language
+  # De uno en uno: Elementor y WooCommerce fallan si se activan en el mismo proceso.
+  for plugin in $(ddev wp plugin list --status=inactive --field=name | tr -d '\r'); do
+    ddev wp plugin activate "${plugin}"
+  done
+  # Contenido de ejemplo de WordPress: entrada 1 y página 2.
+  ddev wp post delete 1 2 --force >/dev/null
   cat <<EOF
 
-  Usuario:     admin
+  Usuario:     ${ADMIN_USER}
   Contraseña:  ${password}
-  (cámbiala con: ddev wp user update admin --user_pass=<nueva>)
+  (cámbiala con: ddev wp user update ${ADMIN_USER} --user_pass=<nueva>)
 EOF
 fi
 
-# 5. Módulos activos (sus provision.sh son idempotentes: se ejecutan siempre).
+# 5. Base y módulos activos (idempotentes: se ejecutan siempre).
 bin/foundry provision
 
 say "Listo"

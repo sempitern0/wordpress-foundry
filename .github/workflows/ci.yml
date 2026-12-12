@@ -97,7 +97,7 @@ jobs:
           shellcheck -x bin/deploy bin/rollback bin/server-init bin/push-content bin/foundry bin/lib/*.sh \
             .github/scripts/smoke.sh .ddev/commands/host/setup \
             deploy/server/provision-site.sh deploy/server/backup/foundry-backup deploy/server/backup/lib/*/*.sh \
-            tests/shell/*.sh tests/vps/*.sh modules/*/*.sh modules/*/tests/*.sh
+            tests/shell/*.sh tests/vps/*.sh base/*.sh modules/*/*.sh modules/*/tests/*.sh
 
       - name: Pruebas de foundry-backup (stubs)
         run: tests/shell/backup-test.sh
@@ -115,7 +115,7 @@ jobs:
       matrix:
         # Cada variante activa sus módulos antes de instalar: el sitio base
         # sigue probándose tal cual y cada módulo con su propio smoke.
-        modules: ['', 'shop']
+        modules: ['', 'shop', 'elementor']
     services:
       db:
         image: mariadb:11.8
@@ -189,13 +189,19 @@ jobs:
         run: |
           wp core install --url="$SITE_URL" --title=CI --admin_user=admin \
             --admin_password="$(openssl rand -hex 16)" --admin_email=admin@example.com --skip-email
-          wp plugin activate --all
+          bin/foundry language
+          for plugin in $(wp plugin list --status=inactive --field=name); do wp plugin activate "$plugin"; done
           wp plugin list --fields=name,status
           for p in foundry-hardening two-factor limit-login-attempts-reloaded; do
             wp plugin list --status=must-use --field=name | grep -qx "$p" \
               || { echo "::error::mu-plugin $p no cargado"; exit 1; }
           done
           bin/foundry provision
+          # Idempotente: la segunda pasada no crea nada más.
+          pages="$(wp post list --post_type=page --post_status=any --format=count)"
+          bin/foundry provision
+          test "$(wp post list --post_type=page --post_status=any --format=count)" = "$pages" \
+            || { echo "::error::bin/foundry provision duplica páginas"; exit 1; }
 
       - name: Arrancar servidor
         run: |

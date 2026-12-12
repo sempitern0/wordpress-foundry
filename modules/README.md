@@ -41,7 +41,7 @@ DEV_PACKAGES=""                     # composer require --dev
 
 - todo el manifiesto: `SITE_NAME`, `SITE_TITLE`, `DOMAIN`… y los ajustes de los módulos.
 
-Activa aquí los plugins del módulo (`"${wp[@]}" plugin activate …`): `ddev setup` solo activa todos los plugins en la instalación inicial, y un módulo puede llegar después.
+Activa aquí los plugins del módulo (`"${wp[@]}" plugin activate …`): `ddev setup` solo activa todos los plugins en la instalación inicial, y un módulo puede llegar después. Las traducciones ya están instaladas en ese momento.
 
 **`smoke.sh`**: lo carga `.github/scripts/smoke.sh` (con `source`) cuando el módulo está activo. Usa sus funciones: `check <descripción> <obtenido> <esperado>`, `code <url>` (código HTTP), `pass`, `fail`, y las variables `BASE` y `CURL`. Solo lecturas: el smoke también se lanza contra sitios reales.
 
@@ -66,9 +66,20 @@ FOUNDRY_COMPOSER="composer" FOUNDRY_WP="wp" bin/foundry module enable <nombre>
 FOUNDRY_WP="wp" bin/foundry provision
 ```
 
+```bash
+FOUNDRY_WP="wp" bin/foundry language
+```
+
 El CI prueba cada módulo en su propia variante del job `smoke` (matriz `modules`).
 
 ## Módulos disponibles
+
+### `elementor`: editor visual
+
+Instala Elementor (gratuito) y Hello Elementor, y el mu-plugin `foundry-elementor.php`: sin telemetría, sin IA, sin Google Fonts, con `<main>` para lectores de pantalla y precarga de la foto de cabecera. La primera vez pone `BRAND_COLOR` y `BRAND_ACCENT` en los colores globales; después mandan los del editor.
+
+- **Tema.** Si ya usas uno propio, no lo cambia. Para uno nuevo, haz un tema hijo de `hello-elementor`.
+- **Páginas por código.** `builder.php` crea páginas con funciones cortas (`foundry_el_section`, `foundry_el_heading`…), editables después en Elementor. No pisa las que alguien haya editado. El ejemplo está en la cabecera del fichero.
 
 ### `shop`: tienda WooCommerce para España
 
@@ -87,5 +98,5 @@ Tenlo en cuenta:
 - **Modo «próximamente».** Se quita en desarrollo y staging. En producción la tienda queda oculta hasta que la lances en *WooCommerce → Ajustes → Visibilidad del sitio*.
 - **Transferencia.** Los datos de la cuenta bancaria los rellena el cliente en *Pagos → Transferencia bancaria*.
 - **Productos.** No crea productos de ejemplo.
-- **Idioma.** La tienda sale en inglés hasta que instales las traducciones ([cómo](../docs/desarrollo.md#idioma)).
+- **Textos legales.** Los borradores de la política incluyen huecos `[Tienda: …]`, y faltan las condiciones de venta: las redacta la asesoría del cliente.
 - **Pruebas.** `tests/order.sh <url> <id-producto>` hace un pedido real por la Store API y comprueba IVA, envío y pasarela. Crea pedidos: nunca contra producción.

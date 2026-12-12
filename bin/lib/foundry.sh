@@ -16,10 +16,12 @@ foundry_die() {
 foundry_slug() { tr '[:upper:]_. ' '[:lower:]---' <<<"$1" | tr -cd 'a-z0-9-'; }
 
 # load_foundry: carga y valida foundry.conf. Deja SITE_NAME, SITE_SLUG (para
-# usuario de sistema y BD), SITE_TITLE, DOMAIN, TIMEZONE, PERMALINKS y MODULES.
+# usuario de sistema y BD), SITE_TITLE, DOMAIN, ADMIN_USER, ADMIN_EMAIL, LOCALE,
+# BRAND_COLOR, BRAND_ACCENT, TIMEZONE, PERMALINKS y MODULES.
 load_foundry() {
   [[ -f "${FOUNDRY_CONF}" ]] || foundry_die "No existe ${FOUNDRY_CONF}"
   SITE_NAME="" SITE_TITLE="" DOMAIN="" TIMEZONE="Europe/Madrid" PERMALINKS="/%postname%/" MODULES=""
+  ADMIN_USER="" ADMIN_EMAIL="" LOCALE="" BRAND_COLOR="#1d2327" BRAND_ACCENT="#2271b1"
   # shellcheck source=/dev/null
   source "${FOUNDRY_CONF}"
 
@@ -30,6 +32,17 @@ load_foundry() {
   [[ -n "${SITE_TITLE}" ]] || SITE_TITLE="${SITE_NAME}"
   [[ -z "${DOMAIN}" || "${DOMAIN}" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}$ ]] ||
     foundry_die "foundry.conf: DOMAIN '${DOMAIN}' no válido (p. ej. cliente.com, sin https://)"
+  [[ -n "${ADMIN_USER}" ]] || ADMIN_USER="admin"
+  [[ "${ADMIN_USER}" =~ ^[a-z0-9][a-z0-9._-]{0,59}$ ]] || foundry_die "foundry.conf: ADMIN_USER '${ADMIN_USER}' no válido"
+  [[ -n "${ADMIN_EMAIL}" ]] || ADMIN_EMAIL="admin@${SITE_NAME}.ddev.site"
+  [[ "${ADMIN_EMAIL}" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]] ||
+    foundry_die "foundry.conf: ADMIN_EMAIL '${ADMIN_EMAIL}' no válido"
+  [[ -z "${LOCALE}" || "${LOCALE}" =~ ^[a-z]{2,3}(_[A-Z]{2})?(_[a-z]+)?$ ]] ||
+    foundry_die "foundry.conf: LOCALE '${LOCALE}' no válido (p. ej. es_ES; vacío = inglés)"
+  local color
+  for color in BRAND_COLOR BRAND_ACCENT; do
+    [[ "${!color}" =~ ^#[0-9A-Fa-f]{6}$ ]] || foundry_die "foundry.conf: ${color} '${!color}' no válido (#rrggbb)"
+  done
   [[ "${TIMEZONE}" =~ ^[A-Za-z_]+(/[A-Za-z0-9_+-]+)*$ ]] || foundry_die "foundry.conf: TIMEZONE '${TIMEZONE}' no válida"
   [[ "${PERMALINKS}" =~ ^/[A-Za-z0-9%_/-]*$ ]] || foundry_die "foundry.conf: PERMALINKS '${PERMALINKS}' no válido"
 

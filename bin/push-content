@@ -27,7 +27,8 @@ local_prefix="$(ddev wp db prefix 2>/dev/null | tr -d '\r')"
 state="$(remote '
 cd "$1/current" 2>/dev/null || { echo "Falta current: ejecuta antes bin/deploy" >&2; exit 1; }
 "$2" db query "SELECT 1" >/dev/null || { echo "No se puede conectar a la base de datos: revisa DB_* en $1/shared/.env" >&2; exit 1; }
-prefix="$("$2" db prefix)"
+# «wp db prefix» falla si la base de datos está vacía.
+prefix="$("$2" config get table_prefix)"
 [[ "$prefix" == "$3" ]] || { echo "El prefijo de tablas no coincide (local: $3, servidor: $prefix): revisa DB_PREFIX" >&2; exit 1; }
 if [[ -n "$("$2" db query "SHOW TABLES" --skip-column-names)" ]]; then echo used; else echo empty; fi
 ' "${DEPLOY_PATH}" "${WP_CLI}" "${local_prefix}")" || die "El servidor no está listo: no se ha cambiado nada"
@@ -42,9 +43,19 @@ if [[ "${state}" == "used" ]]; then
   fi
 fi
 
+# Lo que se publica con la base de datos y suele olvidarse.
+warn "Los usuarios locales, con sus contraseñas, pasan a ser los de ${SITE_URL}. Que sean largas:"
+ddev wp user list --fields=user_login,user_email,roles 2>/dev/null | sed 's/^/  /'
+local_host="${local_url#*://}"
+admin_email="$(ddev wp option get admin_email 2>/dev/null | tr -d '\r')"
+if [[ "${admin_email}" == *"@${local_host}" ]]; then
+  warn "El correo del sitio es ${admin_email}, que no existe: ahí llegan los mensajes del formulario. Cámbialo en Ajustes → Generales."
+fi
+
 # --- Uploads (antes que la BD, para que no apunte a ficheros que aún no están) ----
 say "Subiendo uploads"
 rsync -rltz --omit-dir-times --chmod=D775,F664 --rsync-path="umask 002 && rsync" --exclude=.gitkeep \
+  --exclude=/koko-analytics/ --exclude=/elementor/css/ \
   "${ROOT}/web/app/uploads/" "${DEPLOY_USER}@${DEPLOY_HOST}:${DEPLOY_PATH}/shared/uploads/"
 
 # --- Base de datos --------------------------------------------------------------
@@ -82,6 +93,20 @@ for url in "https://$bare" "http://$bare"; do
   "$wp" search-replace "$url" "$to" --all-tables-with-prefix --quiet
   "$wp" search-replace "${url//\//\\/}" "${to//\//\\/}" --all-tables-with-prefix --quiet
 done
+# Remitentes como wordpress@<host local> (formulario de contacto).
+host="${to#*://}"; host="${host#www.}"
+"$wp" search-replace "@$bare" "@${host%%:*}" --all-tables-with-prefix --quiet
+# Elementor guarda hojas de estilo con las URLs dentro: que las genere de nuevo.
+if "$wp" plugin is-active elementor; then "$wp" elementor flush_css >/dev/null; fi
+# Las visitas hechas en local no son visitas: las estadísticas empiezan de cero.
+if "$wp" plugin is-active koko-analytics; then
+  p="$("$wp" config get table_prefix)"
+  for t in site_stats post_stats paths referrer_stats referrer_urls referrer_labels; do
+    if [[ -n "$("$wp" db query "SHOW TABLES LIKE \"${p}koko_analytics_$t\"" --skip-column-names)" ]]; then
+      "$wp" db query "DELETE FROM ${p}koko_analytics_$t"
+    fi
+  done
+fi
 "$wp" cache flush >/dev/null
 "$wp" rewrite flush >/dev/null
 ' "${DEPLOY_PATH}" "${WP_CLI}" "${local_url}" "${SITE_URL}" "${id}" "${state}"

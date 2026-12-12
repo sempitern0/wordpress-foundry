@@ -62,9 +62,9 @@ Sube `uploads`, importa la base de datos local y cambia las URLs locales por las
 
 Úsalo mientras la web se construye en local. Cuando el cliente ya edite en el servidor, no lo repitas: perderías sus cambios. A partir de ahí, solo `bin/deploy`.
 
-Los usuarios del servidor pasan a ser los locales. El correo de `admin` es `admin@<sitio>.ddev.site`, que no existe: cámbialo, o no podrás recuperar la contraseña.
+Los usuarios del servidor pasan a ser los locales, **con sus contraseñas**: antes de subir, quita los de prueba y pon contraseñas largas. El script los lista antes de enviar nada. Las estadísticas de local no se suben.
 
-El correo del sitio (*Ajustes → Generales*) es el mismo: cámbialo también.
+Si dejaste `ADMIN_EMAIL` vacío, el correo del administrador y el del sitio (*Ajustes → Generales*) es inventado (`admin@<dominio>`, tras cambiar la URL): pon uno real, o no podrás recuperar la contraseña ni recibir los mensajes del formulario.
 
 ## Preparar el VPS (una vez por servidor y por sitio)
 
@@ -152,7 +152,7 @@ Y allí, como root y desde `/root/foundry`:
 
 6. **Copias de seguridad.** Ver [Copias de seguridad](#copias-de-seguridad).
 
-7. **Antes de dar la web por lanzada:** configura el envío de correo en FluentSMTP y manda una prueba, cambia el correo y la contraseña de `admin`, activa el 2FA en su perfil, crea el usuario del cliente y comprueba que en *Ajustes → Lectura* no esté marcado disuadir a los buscadores.
+7. **Antes de dar la web por lanzada:** sigue la lista de lanzamiento, `docs/cliente/lanzamiento.md` (la crea `bin/foundry client-docs https://<dominio>`).
 
 ## Copias de seguridad
 
@@ -288,6 +288,7 @@ Lo que no cubre: los timers de systemd y el cron (en el contenedor no hay system
 
 - **Cabeceras.** nginx añade HSTS y una CSP en modo *report-only*. Revisa la consola del navegador y, cuando no haya avisos, cambia `Content-Security-Policy-Report-Only` por `Content-Security-Policy`.
 - **OPcache.** nginx pasa a PHP `$realpath_root`, así que php-fpm y OPcache ven la release nueva en cuanto cambia `current`. No hace falta recargar php-fpm.
+- **Caché de páginas.** nginx guarda 1 minuto el HTML de los visitantes anónimos (`fastcgi_cache` en `nginx-site.conf`) y comprime con gzip. No se purga: los cambios del panel y los despliegues se ven como mucho al minuto. Nunca guarda páginas con sesión iniciada, con carrito, con parámetros o con cookies. Compruébalo con `curl -sI https://<dominio>/ | grep -i x-cache`. En DDEV no hay caché, para ver los cambios al momento.
 - **Health check** (`bin/lib/health.sh`): comprueba que `current/REVISION` es el commit desplegado y que la portada y `/wp/wp-login.php` responden, siguiendo redirecciones, sin timeout y sin 500, 502 ni 504. Mide si la web está caída, no si está configurada como en CI: un 503 de mantenimiento, una redirección entre www y sin www, o un login oculto (404) no revierten el despliegue. Nunca intenta hacer login, así que no suma intentos a Limit Login. El smoke test completo del hardening es solo del CI.
 - **XML-RPC.** nginx lo corta antes de PHP. Para reactivarlo (Jetpack…) quita las dos líneas `location … xmlrpc.php` del vhost **y** activa el filtro `foundry_xmlrpc` del mu-plugin; con solo uno de los dos sigue bloqueado.
 - **Cabeceras básicas.** Las cuatro (`nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`) las envía nginx en todas las respuestas, también las estáticas. Las que manda PHP se ocultan con `fastcgi_hide_header`, así que no se duplican. El mu-plugin las envía para DDEV y CI: si cambias una política, cámbiala en los dos sitios.

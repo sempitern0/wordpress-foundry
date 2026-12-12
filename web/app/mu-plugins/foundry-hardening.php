@@ -2,8 +2,8 @@
 
 /**
  * Plugin Name:  Foundry Hardening
- * Description:  Endurecimiento base: XML-RPC, enumeración de usuarios, versión, login y cabeceras.
- * Version:      1.0.0
+ * Description:  Endurecimiento base: XML-RPC, enumeración de usuarios, versión, login, contraseñas y cabeceras.
+ * Version:      1.1.0
  * Author:       sempitern0
  * License:      MIT
  */
@@ -117,6 +117,35 @@ add_filter('the_generator', '__return_empty_string');
  * Login
  */
 add_filter('login_errors', static fn(): string => __('Incorrect username or password.'));
+
+/*
+ * Contraseñas: longitud mínima fuera de local, y nunca con el nombre de usuario
+ * dentro. Cambiar la longitud: add_filter('foundry_password_min_length', fn() => 16);
+ */
+function foundry_password_error(string $password, string $login = ''): string
+{
+    $min = (int) apply_filters('foundry_password_min_length', 12);
+    if (mb_strlen($password) < $min) {
+        return sprintf('La contraseña debe tener al menos %d caracteres.', $min);
+    }
+    if ($login !== '' && stripos($password, $login) !== false) {
+        return 'La contraseña no puede contener el nombre de usuario.';
+    }
+
+    return '';
+}
+
+if (! in_array(wp_get_environment_type(), ['local', 'development'], true)) {
+    $foundry_check_password = static function (WP_Error $errors, mixed $user): void {
+        $password = (string) wp_unslash($_POST['pass1'] ?? '');
+        $message = $password === '' ? '' : foundry_password_error($password, (string) ($user->user_login ?? ''));
+        if ($message !== '') {
+            $errors->add('foundry_password', $message);
+        }
+    };
+    add_action('user_profile_update_errors', static fn(WP_Error $errors, bool $update, $user) => $foundry_check_password($errors, $user), 10, 3);
+    add_action('validate_password_reset', $foundry_check_password, 10, 2);
+}
 
 /*
  * Contraseñas de aplicación (reactivar con: add_filter('foundry_application_passwords', '__return_true');)

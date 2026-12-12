@@ -1,8 +1,11 @@
 # Lo que no viaja al servidor en cada release.
 /.ddev/
 /.github/
+/base/
 /bin/
 /deploy/
+/docs/
+/modules/
 /tests/
 /phpunit.xml.dist
 /pint.json

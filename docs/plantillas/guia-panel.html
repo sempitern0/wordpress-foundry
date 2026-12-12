@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>__TITULO__: guía del panel</title>
+<style>
+@page{size:A4;margin:14mm 16mm}
+*{box-sizing:border-box}
+html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0 auto;max-width:178mm;font:400 10pt/1.5 system-ui,"Segoe UI",sans-serif;color:#22324a}
+header{border-bottom:2px solid __ACENTO__;padding-bottom:5mm}
+h1,h2{color:__COLOR__;line-height:1.15;margin:0}
+h1{font-size:22pt}
+h2{font-size:13pt;margin:6mm 0 2mm}
+header p{margin:1.5mm 0 0}
+p{margin:0 0 2mm}
+ol,ul{margin:0;padding-left:5.5mm}
+li{margin-bottom:1.2mm}
+b{font-weight:600;color:__COLOR__}
+a{color:__COLOR__}
+section{break-inside:avoid}
+.page2{break-before:page}
+.page2 section:first-child h2{margin-top:0}
+.note{background:#f4f5f6;padding:3mm 4mm;margin-top:2.5mm}
+.note p:last-child{margin:0}
+table{width:100%;border-collapse:collapse}
+td{padding:1.8mm 2mm 1.8mm 0;border-bottom:1px solid #d8dadd;vertical-align:top}
+td:first-child{width:52mm;font-weight:600;color:__COLOR__}
+</style>
+</head>
+<body>
+<header>
+<div><h1>__TITULO__: cómo cambiar vuestra web</h1><p>Lo necesario para entrar, editar textos y fotos, y ver las visitas.</p></div>
+</header>
+
+<section>
+<h2>Entrar</h2>
+<ol>
+<li>Abrid <a href="__URL__/wp/wp-admin/">__URL__/wp/wp-admin/</a></li>
+<li>La primera vez, pulsad <b>¿Has olvidado tu contraseña?</b> y escribid vuestro usuario. Os llegará un correo para crearla. Si no aparece, mirad en spam.</li>
+<li>Elegid una contraseña de 12 caracteres o más que no uséis en otro sitio.</li>
+</ol>
+<p class="note">Cada persona entra con su propio usuario. Tras varios intentos fallidos, el acceso se bloquea un rato: es una protección, basta con esperar.</p>
+</section>
+
+<!-- si elementor -->
+<section>
+<h2>Cambiar un texto</h2>
+<ol>
+<li>En el menú de la izquierda, entrad en <b>Páginas</b>.</li>
+<li>Pasad el ratón por encima de la página y pulsad <b>Editar con Elementor</b>.</li>
+<li>Haced clic en el texto. Podéis escribir encima o en el panel de la izquierda.</li>
+<li>Pulsad <b>Publicar</b>. Hasta entonces, el cambio no se ve en la web.</li>
+</ol>
+</section>
+
+<section>
+<h2>Cambiar una foto</h2>
+<ol>
+<li>Abrid la página con <b>Editar con Elementor</b> y haced clic en la foto.</li>
+<li>En el panel de la izquierda, pulsad sobre la miniatura de la imagen.</li>
+<li>Subid vuestra foto, elegidla y confirmad.</li>
+<li>Escribid en <b>Texto alternativo</b> qué se ve en ella. Ayuda a Google y a las personas ciegas.</li>
+<li>Pulsad <b>Publicar</b>.</li>
+</ol>
+<div class="note">
+<p><b>Fotos de fondo</b>: llevan texto encima, así que no basta con hacer clic en ellas. Pasad el ratón por esa zona, pulsad el icono central que aparece en su borde superior y, en el panel, id a <b>Estilo → Fondo</b>.</p>
+<p><b>Tamaño:</b> en horizontal y de unos 1920 píxeles de ancho para las cabeceras. Las fotos más pequeñas se verán borrosas. Usad solo fotos vuestras o con licencia.</p>
+</div>
+</section>
+<!-- fin -->
+<!-- si bloques -->
+<section>
+<h2>Cambiar un texto</h2>
+<ol>
+<li>En el menú de la izquierda, entrad en <b>Páginas</b> y pulsad sobre el título de la página.</li>
+<li>Haced clic en el texto y escribid encima.</li>
+<li>Pulsad <b>Guardar</b>, arriba a la derecha. Hasta entonces, el cambio no se ve en la web.</li>
+</ol>
+</section>
+
+<section>
+<h2>Cambiar una foto</h2>
+<ol>
+<li>En la página, haced clic en la foto y pulsad <b>Reemplazar</b> en la barra que aparece encima.</li>
+<li>Subid vuestra foto o elegid una de la biblioteca.</li>
+<li>Escribid en <b>Texto alternativo</b>, en el panel de la derecha, qué se ve en ella. Ayuda a Google y a las personas ciegas.</li>
+<li>Pulsad <b>Guardar</b>.</li>
+</ol>
+<div class="note">
+<p><b>Tamaño:</b> en horizontal y de unos 1920 píxeles de ancho para las cabeceras. Las fotos más pequeñas se verán borrosas. Usad solo fotos vuestras o con licencia.</p>
+</div>
+</section>
+<!-- fin -->
+
+<div class="page2">
+<section>
+<h2>Si algo sale mal</h2>
+<ul>
+<li><b>Todavía no habéis guardado:</b> pulsad Ctrl + Z (Cmd + Z en Mac) para deshacer, o cerrad la página sin guardar.</li>
+<!-- si elementor -->
+<li><b>Ya habéis publicado:</b> en Elementor, abrid <b>Historial → Revisiones</b>, elegid una versión anterior y publicadla.</li>
+<!-- fin -->
+<!-- si bloques -->
+<li><b>Ya habéis guardado:</b> en el panel derecho de la página, abrid <b>Revisiones</b>, elegid una versión anterior y restauradla.</li>
+<!-- fin -->
+<li><b>No veis el cambio en la web:</b> recargad con Ctrl + F5 (Cmd + Mayús + R en Mac) y comprobad que guardasteis el cambio.</li>
+</ul>
+</section>
+
+<section>
+<h2>Ver las visitas</h2>
+<p>Al entrar, el <b>Escritorio</b> muestra un resumen de las visitas. Para ver más detalle, id a <b>Escritorio → Analíticas</b>: visitas por fecha, páginas más vistas y desde dónde llegan. Vuestras propias visitas no cuentan mientras tengáis la sesión iniciada.</p>
+</section>
+
+<section>
+<h2>Mensajes del formulario</h2>
+<p>Llegan por correo y <b>no se guardan en el panel</b>, así que no los borréis hasta haberlos atendido. Al pulsar Responder, contestáis directamente a quien escribió.</p>
+</section>
+
+<section>
+<h2>Qué podéis cambiar vosotros</h2>
+<table>
+<tr><td>Vosotros</td><td>Textos, fotos y botones de las páginas.</td></tr>
+<tr><td>Pedídnoslo</td><td>Menú, logo, pie de página, política de privacidad, campos del formulario, correo que recibe los mensajes y usuarios nuevos.</td></tr>
+<tr><td>Mejor no hacerlo</td><td>Enviar páginas a la papelera o cambiar su dirección (URL): los enlaces del menú dejarían de funcionar.</td></tr>
+</table>
+</section>
+
+<section>
+<h2>Antes de publicar un cambio</h2>
+<ul>
+<li>Leed el texto una vez más, sobre todo teléfonos, correos y direcciones.</li>
+<li>Comprobad en un móvil cómo ha quedado.</li>
+<li>No dejéis datos entre corchetes: son huecos pendientes de rellenar.</li>
+<li>Evitad que dos personas editen la misma página a la vez.</li>
+<li>Al terminar en un ordenador compartido, cerrad la sesión con <b>Salir</b>, arriba a la derecha.</li>
+</ul>
+</section>
+
+<p class="note" style="margin-top:7mm"><b>¿Dudas?</b> Escribidnos antes de probar algo que no tengáis claro, e indicad la página y, si podéis, una captura de pantalla.</p>
+</div>
+</body>
+</html>

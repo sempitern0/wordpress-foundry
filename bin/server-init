@@ -29,8 +29,16 @@ remote 'mkdir -p "$1/releases" "$1/shared/uploads"' "${DEPLOY_PATH}"
 if remote '[[ -f "$1/shared/.env" ]]' "${DEPLOY_PATH}"; then
   say "shared/.env ya existe: no se toca"
 else
-  say "Creando shared/.env (rellena DB_* y WP_HOME en el servidor)"
+  say "Creando shared/.env (la contraseña de la base de datos se pone en el servidor)"
   env_content="$(sed "s|^WP_HOME=.*|WP_HOME='${SITE_URL}'|" "${ROOT}/deploy/server/env.production")"
+  # Valores opcionales del fichero de entorno (ENV_DB_HOST, ENV_DB_NAME, ENV_DB_USER, ENV_WP_ENV).
+  for key in DB_HOST DB_NAME DB_USER WP_ENV; do
+    var="ENV_${key}"
+    [[ -n "${!var:-}" ]] || continue
+    [[ "${!var}" =~ ^[A-Za-z0-9._-]+$ ]] || die "${var} inválido: ${!var}"
+    # shellcheck disable=SC2001 # expresión regular con ancla
+    env_content="$(sed "s|^${key}=.*|${key}='${!var}'|" <<<"${env_content}")"
+  done
   while grep -q "'generateme'" <<<"${env_content}"; do
     env_content="$(sed "0,/'generateme'/s||'$(openssl rand -hex 32)'|" <<<"${env_content}")"
   done

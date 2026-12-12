@@ -25,9 +25,11 @@ health_check() {
     failures=$((failures + 1))
   fi
 
+  # El parámetro se salta la caché de nginx: hay que probar el PHP nuevo, no una
+  # página guardada antes del cambio.
   local path code
   for path in / /wp/wp-login.php; do
-    code="$(curl -sk -4 -L --max-redirs 5 --max-time 30 -o /dev/null -w '%{http_code}' "${SITE_URL}${path}" || true)"
+    code="$(curl -sk -4 -L --max-redirs 5 --max-time 30 -o /dev/null -w '%{http_code}' "${SITE_URL}${path}?foundry_health=${expected:0:7}" || true)"
     case "${code}" in
       000 | 500 | 502 | 504)
         printf '  \033[31m✗\033[0m %s -> %s\n' "${path}" "${code}"

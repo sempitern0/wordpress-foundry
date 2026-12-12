@@ -52,11 +52,39 @@ if grep -q '^x-pingback:' <<<"${post_headers}"; then fail "Sin cabecera x-pingba
 
 login_html="$("${CURL[@]}" -b 'wordpress_test_cookie=WP%20Cookie%20check' \
   -d 'log=smoke-no-existe&pwd=x&wp-submit=Log+In&testcookie=1' "${BASE}/wp/wp-login.php")"
-if grep -q 'Incorrect username or password.' <<<"${login_html}" && ! grep -qi 'is not registered' <<<"${login_html}"; then
+# El mensaje original de WordPress repite el usuario dentro del aviso de error. Así
+# la comprobación vale en cualquier idioma.
+login_error="$(tr -d '\n' <<<"${login_html}" | grep -o '<div id="login_error".*' | sed 's|</div>.*||')"
+if [[ -n "${login_error}" ]] && ! grep -q 'smoke-no-existe' <<<"${login_error}"; then
   pass "Error de login genérico"
 else
   fail "Error de login genérico"
 fi
+
+# Privacidad: es lo que dice la política, y lo que evita el aviso de cookies.
+cookies="$(grep -c '^set-cookie:' <<<"${headers}" || true)"
+check "Portada sin cookies para los visitantes" "${cookies}" "0"
+if grep -q 'koko_analytics' <<<"${home_html}" && grep -qE '"?method"?:"?cookie' <<<"${home_html}"; then
+  fail "Estadísticas sin cookies"
+else
+  pass "Estadísticas sin cookies"
+fi
+# En producción nginx responde 403; DDEV y CI sirven el index.html vacío del plugin.
+stats="$("${CURL[@]}" -w '\n%{http_code}' "${BASE}/app/uploads/koko-analytics/")"
+case "${stats}" in
+  *$'\n'403 | *$'\n'404 | $'\n'200) pass "Los datos de las estadísticas no se listan" ;;
+  *) fail "Los datos de las estadísticas no se listan" ;;
+esac
+
+# La página de contacto la crea base/provision.sh; puede no existir.
+for page in contacto contact; do
+  contact_html="$("${CURL[@]}" -L "${BASE}/?pagename=${page}")"
+  grep -q 'wpcf7-form' <<<"${contact_html}" || continue
+  if grep -q 'name="foundry-trap"' <<<"${contact_html}"; then pass "Formulario con trampa antispam"; else fail "Formulario con trampa antispam"; fi
+  if grep -q 'contact-form-7/includes' <<<"${contact_html}"; then pass "Contacto carga el formulario"; else fail "Contacto carga el formulario"; fi
+  if grep -q 'contact-form-7/includes' <<<"${home_html}"; then fail "La portada no carga el formulario"; else pass "La portada no carga el formulario"; fi
+  break
+done
 
 # Comprobaciones de los módulos activos: modules/<m>/smoke.sh se carga aquí y
 # usa BASE, CURL, code, check, pass y fail (ver modules/README.md).
