@@ -87,7 +87,18 @@ if (! in_array('superreducido', WC_Tax::get_tax_class_slugs(), true)) {
     WP_CLI::log('  clase de impuesto Superreducido');
     $changes++;
 }
+// WooCommerce crea «Reduced rate» en el idioma de la web, con otro slug. Un slug que
+// no existe cuenta como clase estándar: el 10 % acabaría pisando el 21 %.
+$reduced = array_values(array_intersect(
+    ['reduced-rate', sanitize_title(__('Reduced rate', 'woocommerce')), 'tasa-reducida'],
+    WC_Tax::get_tax_class_slugs(),
+))[0] ?? null;
+if ($reduced === null) {
+    WC_Tax::create_tax_class('Reduced rate', 'reduced-rate');
+    $reduced = 'reduced-rate';
+}
 foreach (FOUNDRY_IVA as $class => [$rate, $name]) {
+    $class = $class === 'reduced-rate' ? $reduced : $class;
     $existing = array_filter(
         WC_Tax::get_rates_for_tax_class($class),
         static fn(object $r): bool => $r->tax_rate_country === 'ES',
