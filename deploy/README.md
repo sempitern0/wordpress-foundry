@@ -13,7 +13,7 @@ Despliegue atómico por rsync a un VPS, sin Composer ni git en el servidor.
 ## Uso
 
 ```bash
-bin/deploy production            # despliega main
+bin/deploy production            # despliega tu main local (lo commiteado)
 ```
 
 ```bash
@@ -40,6 +40,16 @@ Nunca toca la base de datos ni `shared/`. Solo puede haber un despliegue a la ve
 
 Requisitos locales: DDEV arrancado (se arranca solo si no lo está), `rsync`, `ssh` con tu clave cargada en el agente, y `curl`.
 
+## Después de desplegar
+
+El despliegue no toca la base de datos, así que esto se hace en el servidor (`ssh deploy@<vps>` y `cd /srv/www/<sitio>/current`), si la release lo trae:
+
+- **Un plugin nuevo:** `wp plugin activate <slug>`. Antes de quitar uno del repo, desactívalo también allí.
+- **Otro tema:** `wp theme activate <tema>`.
+- **Otra versión de WordPress:** `wp core update-db`.
+
+Antes del lanzamiento no hace falta: `bin/push-content` ya lleva todo eso.
+
 ## Subir el contenido local
 
 `bin/deploy` nunca toca la base de datos. Para llevar al servidor lo que has creado en local, después del primer despliegue:
@@ -53,6 +63,8 @@ Sube `uploads`, importa la base de datos local y cambia las URLs locales por las
 Úsalo mientras la web se construye en local. Cuando el cliente ya edite en el servidor, no lo repitas: perderías sus cambios. A partir de ahí, solo `bin/deploy`.
 
 Los usuarios del servidor pasan a ser los locales. El correo de `admin` es `admin@<sitio>.ddev.site`, que no existe: cámbialo, o no podrás recuperar la contraseña.
+
+El correo del sitio (*Ajustes → Generales*) es el mismo: cámbialo también.
 
 ## Preparar el VPS (una vez por servidor y por sitio)
 
@@ -86,7 +98,13 @@ SITIO=cliente DOMINIO=cliente.com    # SITE_SLUG y DOMAIN de `bin/foundry config
 
 El sitio es a la vez usuario, grupo (al que se une `deploy`) y base de datos, así que `provision-site.sh` rechaza nombres del sistema (`root`, `sudo`, `adm`, `www-data`, `mysql`…) y cualquier cuenta o grupo que no haya creado él (lo marca en `/etc/foundry-sites/<sitio>.site`).
 
-Copia el repo al servidor y, como root y desde su raíz:
+Copia el repo al servidor desde tu máquina:
+
+```bash
+git archive HEAD | ssh root@<vps> 'mkdir -p /root/foundry && tar -x -C /root/foundry'
+```
+
+Y allí, como root y desde `/root/foundry`:
 
 1. **Certificado.** nginx tiene que servir `/.well-known/acme-challenge/` desde `/var/www/html`; el sitio `default` de Debian ya lo hace.
 
@@ -126,9 +144,15 @@ Copia el repo al servidor y, como root y desde su raíz:
    bin/deploy production
    ```
 
-   Después instala WordPress (o importa la base de datos) con el comando que te muestra el script.
+   Después sube tu web local con su contenido:
+
+   ```bash
+   bin/push-content production
+   ```
 
 6. **Copias de seguridad.** Ver [Copias de seguridad](#copias-de-seguridad).
+
+7. **Antes de dar la web por lanzada:** configura el envío de correo en FluentSMTP y manda una prueba, cambia el correo y la contraseña de `admin`, activa el 2FA en su perfil, crea el usuario del cliente y comprueba que en *Ajustes → Lectura* no esté marcado disuadir a los buscadores.
 
 ## Copias de seguridad
 
@@ -253,7 +277,7 @@ En unos 2 minutos (la primera vez algo más, por la imagen) comprueba:
 Con `--keep` el VPS sigue en marcha en `https://localhost:8443` para inspeccionarlo. Para quitarlo después:
 
 ```bash
-FAKE_VPS_KEY=x docker compose -f tests/vps/compose.yml down -v
+FAKE_VPS_KEY=/x FAKE_VPS_REPO=/x docker compose -f tests/vps/compose.yml down -v
 ```
 
 Necesita Docker, DDEV, `rsync`, `ssh` y los puertos locales 2222 y 8443 libres (se cambian con `FAKE_VPS_SSH_PORT` y `FAKE_VPS_HTTPS_PORT`). Prueba lo **commiteado**: el VPS se prepara desde `HEAD` y despliega `HEAD`. Los cambios sin commit no entran. Las releases de prueba son commits sueltos que no tocan ninguna rama.

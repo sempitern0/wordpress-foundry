@@ -6,7 +6,7 @@
 #   tests/vps/run.sh           levanta, prueba y lo desmonta todo
 #   tests/vps/run.sh --keep    deja el VPS en marcha para inspeccionarlo
 #                              (https://localhost:8443; para quitarlo:
-#                               FAKE_VPS_KEY=x docker compose -f tests/vps/compose.yml down -v)
+#                               FAKE_VPS_KEY=/x FAKE_VPS_REPO=/x docker compose -f tests/vps/compose.yml down -v)
 #
 # Requisitos: Docker, DDEV (el build de bin/deploy usa su PHP), rsync, ssh y curl.
 # Puertos locales: FAKE_VPS_SSH_PORT (2222) y FAKE_VPS_HTTPS_PORT (8443).

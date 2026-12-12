@@ -6,61 +6,79 @@ Plantilla base para webs WordPress de clientes, con [Bedrock](https://roots.io/b
 - WordPress, plugins y temas se instalan **con Composer**. El cliente edita contenido, pero no instala código (`DISALLOW_FILE_MODS`).
 - La configuración de cada entorno vive en `.env`, que nunca se versiona.
 
+## El recorrido completo
+
+| Paso | Cuándo | Guía |
+| --- | --- | --- |
+| 1. Preparar tu máquina | una vez | [más abajo](#preparar-la-máquina-una-sola-vez) |
+| 2. Crear el proyecto | una vez por cliente | [aquí debajo](#empezar-un-proyecto) |
+| 3. Desarrollar la web | cada día | [docs/desarrollo.md](docs/desarrollo.md) |
+| 4. Preparar el servidor | una vez por cliente | [deploy/README.md](deploy/README.md#preparar-el-vps-una-vez-por-servidor-y-por-sitio) |
+| 5. Publicar | en cada cambio | [Despliegue](#despliegue) |
+
+Para empezar a trabajar bastan los pasos 1 a 3. El servidor puede esperar.
+
 ## Empezar un proyecto
+
+**1. Clona la plantilla** y deja `origin` libre para el repo del cliente:
 
 ```bash
 git clone git@github.com:sempitern0/wordpress-foundry.git mi-cliente
-cd mi-cliente
 ```
 
-Rellena [foundry.conf](foundry.conf), el **manifiesto del sitio**: cada dato del cliente se escribe ahí una sola vez y lo usan `ddev setup`, el despliegue y las copias.
+```bash
+cd mi-cliente && git remote rename origin plantilla
+```
+
+**2. Rellena [foundry.conf](foundry.conf)**, el **manifiesto del sitio**. Cada dato del cliente se escribe ahí una sola vez y lo usan `ddev setup` y el despliegue:
 
 ```bash
 SITE_NAME="mi-cliente"         # vacío = nombre de la carpeta
 SITE_TITLE="Mi Cliente S.L."
-DOMAIN="micliente.com"         # dominio de producción
+DOMAIN="micliente.com"         # dominio de producción; puede quedar vacío por ahora
 ```
 
-Si el sitio lleva algún módulo opcional, actívalo (ver [modules/](modules/README.md)):
-
-```bash
-bin/foundry module list
-```
-
-```bash
-bin/foundry module enable <módulo>
-```
-
-Por ejemplo, `bin/foundry module enable shop` añade una tienda WooCommerce configurada para España (IVA, envío, transferencia y contra reembolso).
-
-Y arranca:
+**3. Arranca:**
 
 ```bash
 ddev setup
 ```
 
-`ddev setup` lo hace todo y se puede repetir sin miedo:
+Al terminar abre el panel. **Apunta la contraseña de `admin`**: se muestra una sola vez. La web queda en `https://mi-cliente.ddev.site`.
 
-1. Pone al proyecto DDEV el nombre `SITE_NAME`, así que la web queda en `https://mi-cliente.ddev.site`.
-2. Crea `.env` con salts aleatorias, si no existe.
-3. Arranca los contenedores y ejecuta `composer install`.
-4. Instala WordPress, si no está instalado: título `SITE_TITLE`, usuario `admin` con una contraseña aleatoria que se muestra en pantalla, la zona horaria y los enlaces permanentes del manifiesto, y todos los plugins activados.
-5. Configura los módulos activos.
-6. Abre el panel de administración.
-
-`bin/foundry config` muestra el manifiesto tal como se va a usar, ya validado.
-
-Para que sea el repo del cliente, apúntalo a su propio remoto:
+**4. Activa módulos**, solo si los necesitas y siempre después de `ddev setup`. `shop` añade una tienda WooCommerce configurada para España ([modules/](modules/README.md)):
 
 ```bash
-git remote set-url origin git@github.com:<usuario>/mi-cliente.git
+bin/foundry module enable shop
 ```
 
-Si marcas este repo como *Template* en GitHub, también puedes usar **Use this template** y clonar el repo nuevo. El primer paso sigue siendo `ddev setup`.
+**5. Guarda el punto de partida** en el repo del cliente (créalo antes, vacío y privado):
+
+```bash
+git add -A && git commit -m "Proyecto inicial"
+```
+
+```bash
+git remote add origin git@github.com:<usuario>/mi-cliente.git && git push -u origin main
+```
+
+Y ya puedes trabajar: [docs/desarrollo.md](docs/desarrollo.md) explica temas, plugins, idioma y actualizaciones.
+
+### Qué hace `ddev setup`
+
+Se puede repetir sin miedo: no toca el `.env` ni un WordPress ya instalado.
+
+1. Pone al proyecto DDEV el nombre `SITE_NAME` (cambia `.ddev/config.yaml`: commitéalo).
+2. Crea `.env` con salts aleatorias.
+3. Arranca los contenedores y ejecuta `composer install`.
+4. Instala WordPress en inglés, con el título, la zona horaria y los enlaces permanentes del manifiesto, y activa los plugins.
+5. Configura los módulos activos.
+
+`bin/foundry config` muestra el manifiesto ya validado.
 
 ## Preparar la máquina (una sola vez)
 
-Necesitas WSL2 con Docker Engine y [DDEV](https://ddev.readthedocs.io/en/stable/users/install/ddev-installation/) ≥ 1.25. Clona los repos **dentro** de Linux (`~/…`), nunca en `/mnt/c/…`.
+Necesitas WSL2 con Docker Engine, `make`, `jq`, `rsync` y [DDEV](https://ddev.readthedocs.io/en/stable/users/install/ddev-installation/) ≥ 1.25. Clona los repos **dentro** de Linux (`~/…`), nunca en `/mnt/c/…`.
 
 ### HTTPS sin avisos (mkcert)
 
@@ -93,10 +111,10 @@ mkcert -install
 ```
 
 ```bash
-ddev poweroff && ddev start
+ddev poweroff
 ```
 
-Comprueba que `echo $CAROOT` muestra una ruta `/mnt/c/...` y que `ddev describe` lista las URLs `https://`. Si cierras y vuelves a abrir el navegador, debería confiar en ellas.
+En el siguiente `ddev start` o `ddev setup`, comprueba que `echo $CAROOT` muestra una ruta `/mnt/c/...` y que `ddev describe` lista las URLs `https://`. Si cierras y vuelves a abrir el navegador, debería confiar en ellas.
 
 ### Si `ddev start` falla con `Could not resolve host`
 
@@ -110,7 +128,9 @@ echo '{ "dns": ["1.1.1.1", "8.8.8.8"] }' | sudo tee /etc/docker/daemon.json
 sudo systemctl restart docker
 ```
 
-## Día a día
+## Comandos
+
+Referencia rápida. El flujo de trabajo está en [docs/desarrollo.md](docs/desarrollo.md).
 
 `make` lista todos los atajos. Son nombres cortos para los comandos de DDEV y del repo, que siguen funcionando igual:
 
@@ -121,9 +141,8 @@ sudo systemctl restart docker
 | Estado y URLs | `make status` | `ddev describe` |
 | Abrir web / panel / correos | `make open` / `make admin` / `make mail` | `ddev launch` / `ddev launch /wp/wp-admin/` / `ddev mailpit` |
 | Terminal en el contenedor / logs | `make shell` / `make logs` | `ddev ssh` / `ddev logs -f` |
-| Añadir un plugin | `make composer c="require wp-plugin/<slug>"` | `ddev composer require wp-plugin/<slug>` |
-| Añadir un tema | `make composer c="require wp-theme/<slug>"` | `ddev composer require wp-theme/<slug>` |
-| Actualizar dependencias | `make composer c=update` | `ddev composer update` |
+| Añadir un plugin (después hay que activarlo) | `make composer c="require wp-plugin/<slug>"` | `ddev composer require wp-plugin/<slug>` |
+| Actualizar todo menos WordPress ([cómo](docs/desarrollo.md#actualizar)) | `make composer c=update` | `ddev composer update` |
 | WP-CLI | `make wp c="<comando>"` | `ddev wp <comando>` |
 | Cambiar la contraseña de admin | `make wp c="user update admin --user_pass=<nueva>"` | `ddev wp user update admin --user_pass=<nueva>` |
 | Exportar / importar BD | `make db-export` / `make db-import f=db.sql.gz` | `ddev export-db -f …` / `ddev import-db -f …` |
@@ -188,7 +207,9 @@ bin/deploy production
 bin/rollback production
 ```
 
-Eso sube el **código**. Para subir también el contenido que has creado en local (base de datos y uploads), sustituyendo el del servidor:
+`bin/deploy` sube el **código commiteado en `main`**, aunque no hayas hecho `push`. Los cambios sin commit no van.
+
+El contenido (base de datos y uploads) va aparte, y **solo hasta el lanzamiento**, porque sustituye el del servidor:
 
 ```bash
 bin/push-content production
@@ -208,11 +229,14 @@ web/wp/                    núcleo de WordPress (lo instala Composer, no se vers
 .ddev/                     configuración de DDEV y el comando `ddev setup`
 .github/                   CI (workflow, smoke test, Dependabot)
 bin/                       deploy, push-content, rollback y server-init
+docs/                      guía de desarrollo
+modules/                   funcionalidades opcionales (tienda…)
+foundry.conf               manifiesto del sitio
 deploy/                    configuración por entorno y plantillas del servidor
 .env                       credenciales y URLs del entorno (no se versiona)
 ```
 
-Tampoco se versionan `vendor/`, `web/app/uploads/*` ni los plugins y temas instalados por Composer. El tema propio del cliente sí se versiona en `web/app/themes/<tema>/`.
+Tampoco se versionan `vendor/`, `web/app/uploads/*` ni nada de `web/app/plugins/`. Los temas de `web/app/themes/` sí, salvo `twentytwentyfive`. Para versionar un plugin propio o ignorar un tema de Composer, ver [docs/desarrollo.md](docs/desarrollo.md).
 
 ## Hoja de ruta
 

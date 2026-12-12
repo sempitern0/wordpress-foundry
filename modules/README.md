@@ -87,5 +87,5 @@ Tenlo en cuenta:
 - **Modo «próximamente».** Se quita en desarrollo y staging. En producción la tienda queda oculta hasta que la lances en *WooCommerce → Ajustes → Visibilidad del sitio*.
 - **Transferencia.** Los datos de la cuenta bancaria los rellena el cliente en *Pagos → Transferencia bancaria*.
 - **Productos.** No crea productos de ejemplo.
-- **Idioma.** La tienda sale en inglés hasta que la plantilla instale idiomas.
+- **Idioma.** La tienda sale en inglés hasta que instales las traducciones ([cómo](../docs/desarrollo.md#idioma)).
 - **Pruebas.** `tests/order.sh <url> <id-producto>` hace un pedido real por la Store API y comprueba IVA, envío y pasarela. Crea pedidos: nunca contra producción.

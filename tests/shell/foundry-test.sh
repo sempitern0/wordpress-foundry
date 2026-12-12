@@ -29,7 +29,10 @@ mkdir -p "${REPO}/bin/lib" "${REPO}/deploy" "${WORK}/bin"
 cp "${SRC}/bin/foundry" "${REPO}/bin/"
 cp "${SRC}/bin/lib/foundry.sh" "${SRC}/bin/lib/common.sh" "${REPO}/bin/lib/"
 cp "${SRC}/foundry.conf" "${REPO}/"
+# En el repo de un cliente el manifiesto está relleno: se prueba con uno vacío.
+sed -i -e '/^# --- Módulo /,$d' -e 's/^\(SITE_NAME\|SITE_TITLE\|DOMAIN\|MODULES\)=.*/\1=""/' "${REPO}/foundry.conf"
 cp "${SRC}/deploy/production.conf" "${REPO}/deploy/"
+sed -i 's/^DEPLOY_HOST=.*/DEPLOY_HOST="CHANGE_ME.example.com"/' "${REPO}/deploy/production.conf"
 
 mkdir -p "${REPO}/modules/demo/files/web/app/mu-plugins" "${REPO}/modules/otro/files/web"
 cat >"${REPO}/modules/demo/module.conf" <<'EOF'

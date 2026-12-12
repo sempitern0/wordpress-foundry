@@ -3,8 +3,10 @@
   "exclude": [
     "web/wp",
     "web/app/mu-plugins/bedrock-disallow-indexing",
+    "web/app/languages",
     "web/app/plugins",
     "web/app/themes/twentytwentyfive",
+    "web/app/upgrade",
     ".deploy"
   ],
   "notPath": [
