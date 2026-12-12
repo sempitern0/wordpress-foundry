@@ -29,6 +29,10 @@ export FAKE_VPS_SSH_PORT="${FAKE_VPS_SSH_PORT:-2222}" FAKE_VPS_HTTPS_PORT="${FAK
 SITE_URL="https://localhost:${FAKE_VPS_HTTPS_PORT}"
 DEPLOY_PATH=/srv/www/cliente
 
+# Para git commit-tree: en CI no hay identidad de git.
+export GIT_AUTHOR_NAME="Prueba" GIT_AUTHOR_EMAIL="prueba@example.com"
+export GIT_COMMITTER_NAME="${GIT_AUTHOR_NAME}" GIT_COMMITTER_EMAIL="${GIT_AUTHOR_EMAIL}"
+
 WORK="$(mktemp -d)"
 export FAKE_VPS_KEY="${WORK}/id_ed25519"
 ssh-keygen -q -t ed25519 -N "" -C fake-vps -f "${FAKE_VPS_KEY}"

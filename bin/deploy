@@ -22,7 +22,9 @@ source "$(dirname "$0")/lib/common.sh"
 source "$(dirname "$0")/lib/health.sh"
 
 load_config "${1:-}"
-ref="${2:-main}"
+# Sin segundo argumento, main. Vacío es un error (una variable sin valor en un script).
+ref="${2-main}"
+[[ -n "${ref}" ]] || die "La ref está vacía: indica un commit, una rama o una etiqueta"
 
 sha="$(git -C "${ROOT}" rev-parse --verify --quiet "${ref}^{commit}")" || die "No existe la ref ${ref}"
 id="$(date -u +%Y%m%d%H%M%S)-${sha:0:7}"
