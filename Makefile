@@ -103,6 +103,9 @@ test-vps: ## Despliegue y copias de punta a punta contra un VPS falso (Docker, ~
 deploy: ## Despliega: make deploy [env=production] [ref=main]
 	bin/deploy $(env) $(ref)
 
+push-content: ## Sube BD y uploads locales y SUSTITUYE los remotos [env=production]
+	bin/push-content $(env)
+
 rollback: ## Vuelve a la release anterior: make rollback [env=production]
 	bin/rollback $(env)
 
@@ -114,8 +117,8 @@ releases: ## Lista las releases del servidor (* = current)
 help: ## Esta ayuda
 	@awk 'BEGIN { FS = ":.*## " } \
 		/^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) } \
-		/^[a-z-]+:.*## / { printf "  \033[36mmake %-11s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
+		/^[a-z-]+:.*## / { printf "  \033[36mmake %-12s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
 
 .PHONY: up down restart poweroff status logs shell setup open admin mail wp composer config modules \
-	module db-export db-import snapshot lint fix test test-shell smoke check test-vps deploy rollback \
+	module db-export db-import snapshot lint fix test test-shell smoke check test-vps deploy push-content rollback \
 	releases help

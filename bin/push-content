@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+#
+# Sube el contenido de la web local (base de datos y uploads) a un entorno.
+# Es el paso que sigue al primer `bin/deploy`, que solo sube código.
+#
+#   bin/push-content <entorno> [--yes]
+#
+# SUSTITUYE la base de datos del servidor: sus entradas, usuarios y pedidos se
+# pierden. Antes pide confirmación (salvo con --yes) y guarda una copia en
+# shared/backups/. De uploads añade y actualiza ficheros, pero no borra ninguno.
+
+# shellcheck disable=SC2016 # los scripts remotos se expanden en el servidor
+set -euo pipefail
+# shellcheck source=bin/lib/common.sh
+source "$(dirname "$0")/lib/common.sh"
+
+load_config "${1:-}"
+[[ -z "${2:-}" || "${2}" == "--yes" ]] || die "Uso: bin/push-content <entorno> [--yes]"
+cd "${ROOT}"
+
+# --- Comprobaciones: nada cambia hasta confirmar --------------------------------
+ddev wp core is-installed >/dev/null 2>&1 || die "No hay un WordPress local en marcha: ejecuta ddev setup"
+local_url="$(ddev wp option get home 2>/dev/null | tr -d '\r')"
+local_prefix="$(ddev wp db prefix 2>/dev/null | tr -d '\r')"
+[[ "${local_url}" =~ ^https?://[A-Za-z0-9.:-]+$ ]] || die "URL local inesperada: '${local_url}'"
+
+state="$(remote '
+cd "$1/current" 2>/dev/null || { echo "Falta current: ejecuta antes bin/deploy" >&2; exit 1; }
+"$2" db query "SELECT 1" >/dev/null || { echo "No se puede conectar a la base de datos: revisa DB_* en $1/shared/.env" >&2; exit 1; }
+prefix="$("$2" db prefix)"
+[[ "$prefix" == "$3" ]] || { echo "El prefijo de tablas no coincide (local: $3, servidor: $prefix): revisa DB_PREFIX" >&2; exit 1; }
+if [[ -n "$("$2" db query "SHOW TABLES" --skip-column-names)" ]]; then echo used; else echo empty; fi
+' "${DEPLOY_PATH}" "${WP_CLI}" "${local_prefix}")" || die "El servidor no está listo: no se ha cambiado nada"
+
+say "Contenido: ${local_url} -> ${SITE_URL}"
+if [[ "${state}" == "used" ]]; then
+  warn "La base de datos de ${SITE_URL} ya tiene contenido y se va a SUSTITUIR."
+  if [[ "${2:-}" != "--yes" ]]; then
+    host="${SITE_URL#*://}"
+    read -r -p "Escribe ${host} para continuar: " answer || true
+    [[ "${answer:-}" == "${host}" ]] || die "Cancelado: no se ha cambiado nada"
+  fi
+fi
+
+# --- Uploads (antes que la BD, para que no apunte a ficheros que aún no están) ----
+say "Subiendo uploads"
+rsync -rltz --omit-dir-times --chmod=D775,F664 --rsync-path="umask 002 && rsync" --exclude=.gitkeep \
+  "${ROOT}/web/app/uploads/" "${DEPLOY_USER}@${DEPLOY_HOST}:${DEPLOY_PATH}/shared/uploads/"
+
+# --- Base de datos --------------------------------------------------------------
+say "Exportando la base de datos local"
+tmp="$(mktemp -d)"
+trap 'rm -rf "${tmp}"' EXIT
+ddev export-db --file="${tmp}/push.sql.gz" >/dev/null
+
+id="$(date -u +%Y%m%d%H%M%S)"
+remote 'mkdir -p "$1/shared/backups" && chmod 700 "$1/shared/backups"' "${DEPLOY_PATH}"
+rsync --chmod=F600 -p "${tmp}/push.sql.gz" \
+  "${DEPLOY_USER}@${DEPLOY_HOST}:${DEPLOY_PATH}/shared/backups/${id}-push.sql.gz"
+
+say "Importando en el servidor"
+remote '
+path="$1"; wp="$2"; from="$3"; to="$4"; id="$5"; state="$6"
+dump="$path/shared/backups/$id-push.sql.gz"
+backup="$path/shared/backups/$id-antes.sql"
+trap "rm -f \"$dump\"" EXIT
+umask 077
+cd "$path/current"
+if [[ "$state" == used ]]; then
+  "$wp" db export "$backup" >/dev/null
+  gzip "$backup"
+  echo "  Copia previa: $backup.gz"
+  trap "rm -f \"$dump\"; echo \"Ha fallado. Para volver atrás: cd $path/current && gunzip -c $backup.gz | $wp db import -\" >&2" ERR
+  set -E
+fi
+# Los clientes mysql antiguos no entienden la línea «sandbox mode» de MariaDB.
+gunzip -c "$dump" | sed "1{/sandbox mode/d}" | "$wp" db import - >/dev/null
+
+# https, http y la forma escapada de JSON (constructores de páginas).
+bare="${from#*://}"
+for url in "https://$bare" "http://$bare"; do
+  "$wp" search-replace "$url" "$to" --all-tables-with-prefix --quiet
+  "$wp" search-replace "${url//\//\\/}" "${to//\//\\/}" --all-tables-with-prefix --quiet
+done
+"$wp" cache flush >/dev/null
+"$wp" rewrite flush >/dev/null
+' "${DEPLOY_PATH}" "${WP_CLI}" "${local_url}" "${SITE_URL}" "${id}" "${state}"
+
+code="$(curl -sk -4 -L --max-redirs 5 --max-time 30 -o /dev/null -w '%{http_code}' "${SITE_URL}/" || true)"
+[[ "${code}" == 200 ]] || die "Contenido subido, pero ${SITE_URL}/ responde ${code}"
+say "Listo: ${SITE_URL}"
+echo "  Los usuarios y contraseñas son ahora los de tu web local."

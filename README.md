@@ -188,6 +188,12 @@ bin/deploy production
 bin/rollback production
 ```
 
+Eso sube el **código**. Para subir también el contenido que has creado en local (base de datos y uploads), sustituyendo el del servidor:
+
+```bash
+bin/push-content production
+```
+
 Configuración en `deploy/production.conf`. Preparar el VPS y detalles: [deploy/README.md](deploy/README.md).
 
 Las **copias de seguridad** (restic: base de datos + uploads + `.env`, diarias, con restore test semanal) se instalan en el VPS. Destino (`s3`, `sftp`, `rest`, `b2`, `local`), base de datos (`mariadb`, `mysql`) y avisos (`none`, `healthchecks`, `webhook`) se eligen con una variable. Ver [deploy/README.md#copias-de-seguridad](deploy/README.md#copias-de-seguridad).
@@ -201,7 +207,7 @@ web/app/                   equivalente a wp-content: mu-plugins, plugins, themes
 web/wp/                    núcleo de WordPress (lo instala Composer, no se versiona)
 .ddev/                     configuración de DDEV y el comando `ddev setup`
 .github/                   CI (workflow, smoke test, Dependabot)
-bin/                       deploy, rollback y server-init
+bin/                       deploy, push-content, rollback y server-init
 deploy/                    configuración por entorno y plantillas del servidor
 .env                       credenciales y URLs del entorno (no se versiona)
 ```

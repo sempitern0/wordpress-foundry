@@ -94,7 +94,7 @@ jobs:
       - name: ShellCheck
         run: |
           shellcheck --version
-          shellcheck -x bin/deploy bin/rollback bin/server-init bin/foundry bin/lib/*.sh \
+          shellcheck -x bin/deploy bin/rollback bin/server-init bin/push-content bin/foundry bin/lib/*.sh \
             .github/scripts/smoke.sh .ddev/commands/host/setup \
             deploy/server/provision-site.sh deploy/server/backup/foundry-backup deploy/server/backup/lib/*/*.sh \
             tests/shell/*.sh tests/vps/*.sh modules/*/*.sh modules/*/tests/*.sh

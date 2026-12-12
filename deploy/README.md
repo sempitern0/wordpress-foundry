@@ -40,6 +40,20 @@ Nunca toca la base de datos ni `shared/`. Solo puede haber un despliegue a la ve
 
 Requisitos locales: DDEV arrancado (se arranca solo si no lo está), `rsync`, `ssh` con tu clave cargada en el agente, y `curl`.
 
+## Subir el contenido local
+
+`bin/deploy` nunca toca la base de datos. Para llevar al servidor lo que has creado en local, después del primer despliegue:
+
+```bash
+bin/push-content production
+```
+
+Sube `uploads`, importa la base de datos local y cambia las URLs locales por las del entorno. **Sustituye la base de datos del servidor**: si ya tiene contenido, pide que escribas el dominio y guarda antes una copia en `shared/backups/` (bórralas cuando no las necesites). De `uploads` nunca borra nada.
+
+Úsalo mientras la web se construye en local. Cuando el cliente ya edite en el servidor, no lo repitas: perderías sus cambios. A partir de ahí, solo `bin/deploy`.
+
+Los usuarios del servidor pasan a ser los locales. El correo de `admin` es `admin@<sitio>.ddev.site`, que no existe: cámbialo, o no podrás recuperar la contraseña.
+
 ## Preparar el VPS (una vez por servidor y por sitio)
 
 Referencia: **Debian 13**, que trae PHP 8.4 de serie. Los comandos se ejecutan como root. Sustituye `SITIO` (por ejemplo `cliente`) y `DOMINIO` (por ejemplo `cliente.com`).

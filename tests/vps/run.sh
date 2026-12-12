@@ -177,6 +177,28 @@ expect "termina bien (con health check)" quiet rollback "${ROOT}/bin/rollback" "
 expect "current vuelve a la release anterior" test "$(current_rev)" = "${sha1}"
 expect "la web ya no sirve el fichero de la release 2" test "$(curl -sk -4 -L "${SITE_URL}/fake-vps.txt")" != "release-2"
 
+# --- 5b. Contenido local --------------------------------------------------------
+step "5b. bin/push-content (solo si hay un WordPress local instalado)"
+if (cd "${ROOT}" && ddev wp core is-installed >/dev/null 2>&1); then
+  remote_wp() { remote "cd ${DEPLOY_PATH}/current && wp $1"; }
+  remote_wp "option update blogname 'Antes del push'" >/dev/null
+  expect "sin confirmación no cambia nada" bash -c \
+    '! "$1" "$2" </dev/null >/dev/null 2>&1' _ "${ROOT}/bin/push-content" "${CONF}"
+  expect "el contenido sigue igual" test "$(remote_wp "option get blogname")" = "Antes del push"
+  expect "con --yes termina bien" quiet push "${ROOT}/bin/push-content" "${CONF}" --yes
+  expect "el título es el de la web local" \
+    test "$(remote_wp "option get blogname")" = "$(cd "${ROOT}" && ddev wp option get blogname | tr -d '\r')"
+  local_host="$(cd "${ROOT}" && ddev wp option get home | tr -d '\r')"
+  local_host="${local_host#*://}"
+  expect "no quedan URLs locales en la base de datos, tampoco escapadas en JSON" \
+    remote "cd ${DEPLOY_PATH}/current && ! wp db export - | grep -qF '/${local_host}'"
+  expect "guarda la copia previa y borra el volcado subido" remote \
+    "gunzip -c ${DEPLOY_PATH}/shared/backups/*-antes.sql.gz | grep -q 'Antes del push' && ! ls ${DEPLOY_PATH}/shared/backups/*-push.sql.gz 2>/dev/null"
+  expect "la portada responde" test "$(http_code /)" = 200
+else
+  echo "  - omitido: ejecuta antes ddev setup"
+fi
+
 # --- 6. Copias ----------------------------------------------------------------
 step "6. foundry-backup contra rest-server"
 expect "init" quiet backup-init vps foundry-backup init cliente

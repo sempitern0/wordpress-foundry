@@ -109,7 +109,10 @@ else
   warn "Primer despliegue: WordPress aún no está instalado, se omite el health check."
   cat <<EOF
 
-  Instálalo (o importa la base de datos) y comprueba la web:
+  Sube el contenido de tu web local (base de datos y uploads):
+    bin/push-content ${1}
+
+  o instala un WordPress vacío en el servidor:
     ssh -p ${DEPLOY_PORT} ${DEPLOY_USER}@${DEPLOY_HOST}
     cd ${DEPLOY_PATH}/current && ${WP_CLI} core install --url=${SITE_URL} --title='…' \\
       --admin_user=… --admin_email=… --prompt=admin_password
