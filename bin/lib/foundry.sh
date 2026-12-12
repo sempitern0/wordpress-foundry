@@ -15,15 +15,35 @@ foundry_die() {
 # Nombre de carpeta -> nombre de sitio (lo que hacía ddev setup).
 foundry_slug() { tr '[:upper:]_. ' '[:lower:]---' <<<"$1" | tr -cd 'a-z0-9-'; }
 
+# foundry_literal <fichero>: solo líneas CLAVE=valor con valores literales. El
+# manifiesto puede llegar de fuera (WordPress Factory) y se carga con `source`: sin
+# esto, un $(…) se ejecutaría antes de validar nada.
+foundry_literal() {
+  local sq="'" line n=0 value
+  value="((${sq}[^${sq}]*${sq}|\\\\${sq})+|\"[^\"\$\`\\\\]*\"|[A-Za-z0-9._/%:@+,-]*)"
+  while IFS= read -r line || [[ -n "${line}" ]]; do
+    n=$((n + 1))
+    [[ "${line}" =~ ^[[:space:]]*(#.*)?$ || "${line}" =~ ^[A-Z][A-Z0-9_]*=${value}([[:space:]]+#.*|[[:space:]]*)$ ]] ||
+      foundry_die "foundry.conf: línea ${n} no válida: solo se admite CLAVE='valor', sin código"
+  done <"$1"
+}
+
 # load_foundry: carga y valida foundry.conf. Deja SITE_NAME, SITE_SLUG (para
 # usuario de sistema y BD), SITE_TITLE, DOMAIN, ADMIN_USER, ADMIN_EMAIL, LOCALE,
 # BRAND_COLOR, BRAND_ACCENT, TIMEZONE, PERMALINKS y MODULES.
 load_foundry() {
   [[ -f "${FOUNDRY_CONF}" ]] || foundry_die "No existe ${FOUNDRY_CONF}"
-  SITE_NAME="" SITE_TITLE="" DOMAIN="" TIMEZONE="Europe/Madrid" PERMALINKS="/%postname%/" MODULES=""
-  ADMIN_USER="" ADMIN_EMAIL="" LOCALE="" BRAND_COLOR="#1d2327" BRAND_ACCENT="#2271b1"
+  CONTRACT="" STACK="" SITE_NAME="" SITE_TITLE="" DOMAIN="" TIMEZONE="Europe/Madrid" PERMALINKS="/%postname%/" MODULES=""
+  ADMIN_USER="" ADMIN_EMAIL="" LOCALE="es_ES" BRAND_COLOR="#1d2327" BRAND_ACCENT="#2271b1"
+  foundry_literal "${FOUNDRY_CONF}"
   # shellcheck source=/dev/null
   source "${FOUNDRY_CONF}"
+
+  # Contrato con WordPress Factory (contract.json). Las mismas reglas que aquí.
+  [[ -z "${CONTRACT}" || "${CONTRACT}" == 1 ]] ||
+    foundry_die "foundry.conf: CONTRACT '${CONTRACT}' no válido: esta plantilla entiende la versión 1"
+  [[ -z "${STACK}" || "${STACK}" == wordpress ]] ||
+    foundry_die "foundry.conf: STACK '${STACK}' no válido: este repositorio es la plantilla WordPress"
 
   [[ -n "${SITE_NAME}" ]] || SITE_NAME="$(foundry_slug "$(basename "${FOUNDRY_ROOT}")")"
   [[ "${SITE_NAME}" =~ ^[a-z][a-z0-9-]{0,30}[a-z0-9]$ ]] ||
@@ -39,6 +59,7 @@ load_foundry() {
     foundry_die "foundry.conf: ADMIN_EMAIL '${ADMIN_EMAIL}' no válido"
   [[ -z "${LOCALE}" || "${LOCALE}" =~ ^[a-z]{2,3}(_[A-Z]{2})?(_[a-z]+)?$ ]] ||
     foundry_die "foundry.conf: LOCALE '${LOCALE}' no válido (p. ej. es_ES; vacío = inglés)"
+  : "${BRAND_COLOR:=#1d2327}" "${BRAND_ACCENT:=#2271b1}" "${TIMEZONE:=Europe/Madrid}" "${PERMALINKS:=/%postname%/}"
   local color
   for color in BRAND_COLOR BRAND_ACCENT; do
     [[ "${!color}" =~ ^#[0-9A-Fa-f]{6}$ ]] || foundry_die "foundry.conf: ${color} '${!color}' no válido (#rrggbb)"

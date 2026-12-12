@@ -44,6 +44,8 @@ BRAND_COLOR="#1d2327"          # login, panel, sitemap y guía del cliente
 BRAND_ACCENT="#2271b1"
 ```
 
+Si el proyecto viene de WordPress Factory, descarga allí su `foundry.conf` y sustituye este fichero: trae los datos y los módulos elegidos.
+
 **3. Arranca:**
 
 ```bash
@@ -272,6 +274,7 @@ docs/                      guía de desarrollo y plantillas de documentos para e
 base/                      configuración común a todos los proyectos
 modules/                   funcionalidades opcionales (tienda, Elementor…)
 foundry.conf               manifiesto del sitio
+contract.json              datos y módulos que acepta la plantilla (lo lee WordPress Factory)
 deploy/                    configuración por entorno y plantillas del servidor
 .env                       credenciales y URLs del entorno (no se versiona)
 ```

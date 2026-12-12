@@ -7,7 +7,13 @@ bin/foundry module list            # disponibles (* = activo)
 bin/foundry module enable <nombre> # lo activa en este repo
 ```
 
-## Contrato
+## Contrato con WordPress Factory
+
+`contract.json` declara qué datos (`foundry.conf`) y qué módulos acepta esta plantilla. La factory guarda una copia y valida con ella antes de generar un manifiesto. Al añadir un módulo o cambiar una regla de `bin/lib/foundry.sh`, actualízalo: `make check` falla si no coinciden. Si un cambio rompe manifiestos anteriores, sube `contract`.
+
+Un manifiesto puede llegar con módulos ya elegidos en `MODULES`: `ddev setup` los instala (`bin/foundry module sync`).
+
+## Contrato de un módulo
 
 ```
 modules/<nombre>/
@@ -87,7 +93,7 @@ Instala WooCommerce y el mu-plugin `foundry-shop.php`, que quita el asistente, e
 
 - las páginas de tienda, carrito y checkout por bloques y mi cuenta;
 - país y provincia, moneda y formato español (`1.234,56 €`), con precios IVA incluido;
-- IVA al 21 % (estándar), 10 % (clase *Reduced rate*) y 4 % (clase *Superreducido*), sobre la dirección de envío;
+- IVA al 21 % (estándar), 10 % (clase *Tasa reducida*, o *Reduced rate* en inglés) y 4 % (clase *Superreducido*), sobre la dirección de envío;
 - la zona de envío «España», con tarifa plana y envío gratis desde un importe;
 - las pasarelas de `SHOP_PAYMENTS`.
 

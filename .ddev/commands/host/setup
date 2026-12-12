@@ -42,6 +42,9 @@ ddev start
 say "Instalando dependencias (composer install)"
 ddev composer install --no-interaction
 
+# Módulos que el manifiesto trae elegidos y aún no están en el repo.
+bin/foundry module sync
+
 url="$(ddev exec printenv DDEV_PRIMARY_URL | tr -d '\r')"
 
 # 4. WordPress (solo si aún no está instalado).

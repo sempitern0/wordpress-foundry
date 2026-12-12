@@ -1,0 +1,24 @@
+{
+  "contract": 1,
+  "stack": "wordpress",
+  "fields": {
+    "CONTRACT": { "pattern": "^1$" },
+    "STACK": { "pattern": "^wordpress$" },
+    "SITE_NAME": { "required": true, "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$" },
+    "SITE_TITLE": { "required": true, "maxLength": 120 },
+    "DOMAIN": { "pattern": "^[a-z0-9]([a-z0-9.-]*[a-z0-9])?\\.[a-z]{2,}$" },
+    "ADMIN_USER": { "pattern": "^[a-z0-9][a-z0-9._-]{0,59}$" },
+    "ADMIN_EMAIL": { "pattern": "^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$" },
+    "LOCALE": { "pattern": "^[a-z]{2,3}(_[A-Z]{2})?(_[a-z]+)?$" },
+    "BRAND_COLOR": { "pattern": "^#[0-9A-Fa-f]{6}$" },
+    "BRAND_ACCENT": { "pattern": "^#[0-9A-Fa-f]{6}$" },
+    "TIMEZONE": { "pattern": "^[A-Za-z_]+(/[A-Za-z0-9_+-]+)*$" },
+    "LANGUAGES": { "pattern": "^(1|2|3\\+)$" },
+    "PERMALINKS": { "pattern": "^/[A-Za-z0-9%_/-]*$" },
+    "MODULES": { "pattern": "^([a-z][a-z0-9-]*( [a-z][a-z0-9-]*)*)?$" }
+  },
+  "modules": {
+    "elementor": "Elementor (gratuito) con Hello Elementor: sin telemetría, sin IA y sin Google Fonts",
+    "shop": "Tienda WooCommerce para España: IVA, envío, transferencia y contra reembolso"
+  }
+}

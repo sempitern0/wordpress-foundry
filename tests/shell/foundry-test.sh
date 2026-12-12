@@ -29,6 +29,7 @@ mkdir -p "${REPO}/bin/lib" "${REPO}/deploy" "${WORK}/bin"
 cp "${SRC}/bin/foundry" "${REPO}/bin/"
 cp "${SRC}/bin/lib/foundry.sh" "${SRC}/bin/lib/common.sh" "${REPO}/bin/lib/"
 cp "${SRC}/foundry.conf" "${REPO}/"
+echo '{"require": {}}' >"${REPO}/composer.json"
 cp -r "${SRC}/base" "${REPO}/"
 mkdir -p "${REPO}/docs" && cp -r "${SRC}/docs/plantillas" "${REPO}/docs/"
 # En el repo de un cliente el manifiesto está relleno: se prueba con uno vacío.
@@ -57,6 +58,10 @@ mkdir -p "${REPO}/web" && echo 'del cliente' >"${REPO}/web/existente.txt"
 cat >"${WORK}/bin/ddev" <<'EOF'
 #!/usr/bin/env bash
 echo "ddev $*" >>"${CALLS}"
+# `composer require` anota los paquetes, como el de verdad.
+if [[ "$*" == "composer require "* ]]; then
+  for p in "${@:3}"; do [[ "${p}" == -* ]] || echo "\"${p%%:*}\": \"*\"," >>composer.json; done
+fi
 [[ "$*" == "wp core is-installed" ]] && exit "${STUB_WP_INSTALLED:-1}"
 exit 0
 EOF
@@ -90,6 +95,66 @@ conf SITE_TITLE "La tienda de Pepe"
 conf DOMAIN "tiendapepe.es"
 foundry config
 expect "acepta un manifiesto válido" bash -c "test $RC -eq 0 && grep -q 'DOMAIN *tiendapepe.es' <<<\"\$1\"" _ "${OUT}"
+
+echo "contrato con WordPress Factory"
+cp "${REPO}/foundry.conf" "${WORK}/foundry.conf.bak"
+# shellcheck disable=SC2016 # literales a propósito
+for bad in 'SITE_TITLE="$(touch pwned)"' 'SITE_TITLE=`touch pwned`' 'SITE_TITLE=x; touch pwned' 'touch pwned' "SITE_TITLE='a'\$(touch pwned)" \
+  'SITE_TITLE="${HOME}"' "SITE_TITLE='sin cerrar" "CONTRACT='2'" "STACK='astro'"; do
+  printf '%s\n' "${bad}" >>"${REPO}/foundry.conf"
+  foundry config
+  expect "rechaza sin ejecutar: ${bad}" bash -c "test $RC -ne 0 && test ! -e '${REPO}/pwned' && grep -q 'no válid' <<<\"\$1\"" _ "${OUT}"
+  cp "${WORK}/foundry.conf.bak" "${REPO}/foundry.conf"
+done
+# Tal y como lo escribe la factory.
+cat >"${REPO}/foundry.conf" <<'EOF'
+# Manifiesto del sitio generado por WordPress Factory para el proyecto W-ABC123.
+CONTRACT='1'
+STACK='wordpress'
+SITE_NAME='cafe-pepe'
+SITE_TITLE='Pepe'\''s $(touch pwned) "Café"'
+DOMAIN='pepe.es'
+LANGUAGES='3+'
+PERMALINKS='/%postname%/'
+MODULES='demo'
+EOF
+foundry config
+expect "acepta su manifiesto y respeta el título" bash -c "test $RC -eq 0 && test ! -e '${REPO}/pwned' && grep -qF \"\$2\" <<<\"\$1\"" _ "${OUT}" "Pepe's \$(touch pwned) \"Café\""
+expect "sin LOCALE la web es en español" has "${OUT}" "LOCALE *es_ES"
+foundry module sync
+expect "sync instala los módulos que trae elegidos" bash -c \
+  "test $RC -eq 0 && grep -q 'composer require --no-interaction wp-plugin/demo' '${CALLS}' && test -f '${REPO}/web/app/mu-plugins/foundry-demo.php' && grep -q '^DEMO_COLOR' '${REPO}/foundry.conf'"
+foundry module sync
+expect "y la segunda vez no hace nada" bash -c "test $RC -eq 0 && ! grep -q composer '${CALLS}'"
+cp "${WORK}/foundry.conf.bak" "${REPO}/foundry.conf"
+echo '{"require": {}}' >"${REPO}/composer.json"
+rm "${REPO}/web/app/mu-plugins/foundry-demo.php"
+
+# contract.json es lo que lee la factory: tiene que decir lo mismo que el código.
+contract="${SRC}/contract.json"
+# shellcheck disable=SC1090
+expect "contract.json declara los módulos de modules/ con su descripción" diff \
+  <(jq -r '.modules | to_entries[] | "\(.key)=\(.value)"' "${contract}" | sort) \
+  <(for d in "${SRC}"/modules/*/module.conf; do (source "${d}" && echo "$(basename "$(dirname "${d}")")=${DESCRIPTION}"); done | sort)
+for sample in "SITE_NAME|mi-web|Mi_Web" "DOMAIN|pepe.es|https://pepe.es" "ADMIN_USER|equipo|Mal usuario" "ADMIN_EMAIL|a@b.es|a@b" "LOCALE|es_ES|español" \
+  "BRAND_COLOR|#A1b2c3|#abc" "BRAND_ACCENT|#A1b2c3|azul" "TIMEZONE|Atlantic/Canary|a b" "PERMALINKS|/%postname%/|sin-barra" "STACK|wordpress|astro" "CONTRACT|1|2"; do
+  IFS='|' read -r key good bad <<<"${sample}"
+  same=true
+  for value in "${good}" "${bad}"; do
+    grep -q "^${key}=" "${REPO}/foundry.conf" || echo "${key}=\"\"" >>"${REPO}/foundry.conf"
+    conf "${key}" "${value}"
+    foundry config
+    json="$(jq -r --arg k "${key}" --arg v "${value}" '.fields[$k].pattern as $p | $v | test($p)' "${contract}")"
+    [[ "$([[ ${RC} -eq 0 ]] && echo true || echo false)" == "${json}" ]] || same=false
+    cp "${WORK}/foundry.conf.bak" "${REPO}/foundry.conf"
+  done
+  expect "${key}: misma regla en contract.json y en el código" test "${same}" = true
+done
+
+for key in DOMAIN ADMIN_USER ADMIN_EMAIL BRAND_COLOR BRAND_ACCENT TIMEZONE PERMALINKS; do conf "${key}" ""; done
+foundry config
+expect "los datos opcionales pueden ir vacíos" test "${RC}" -eq 0
+cp "${WORK}/foundry.conf.bak" "${REPO}/foundry.conf"
 
 echo "módulos"
 foundry module list

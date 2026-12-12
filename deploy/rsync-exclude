@@ -11,6 +11,7 @@
 /pint.json
 /README.md
 /Makefile
+/contract.json
 /.env
 /.env.*
 /auth.json
