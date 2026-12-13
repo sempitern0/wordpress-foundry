@@ -91,6 +91,9 @@ jobs:
           rm -rf "${f}" "shellcheck-v${SHELLCHECK_VERSION}"
           echo "${RUNNER_TEMP}" >> "$GITHUB_PATH"
 
+      - name: Alta independiente e importación de Wivero
+        run: python3 tests/new-site.py
+
       - name: ShellCheck
         run: |
           shellcheck --version

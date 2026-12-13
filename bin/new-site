@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""Crea un sitio independiente desde la última revisión local de Foundry."""
+import argparse
+import json
+import re
+import shlex
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def read_fields(text, rules):
+    fields = {}
+    for number, line in enumerate(text.splitlines(), 1):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        key, sep, raw = line.partition("=")
+        if not sep or key not in rules or key in fields:
+            raise ValueError(f"línea {number}: campo desconocido o repetido")
+        parts = shlex.split(raw, comments=True)
+        if len(parts) != 1 or not raw.startswith(("'", '"')):
+            raise ValueError(f"línea {number}: se esperaba un valor entre comillas")
+        fields[key] = parts[0]
+    return fields
+
+
+def validate(values, contract):
+    for key, rule in contract["fields"].items():
+        value = values.get(key, "")
+        if not value and not rule.get("required"):
+            continue
+        if (not value.strip() or len(value) > rule.get("maxLength", 2048)
+                or not value.isprintable()
+                or ("pattern" in rule and not re.fullmatch(rule["pattern"], value))):
+            raise ValueError(f"{key} no válido")
+    domain = values.get("DOMAIN", "")
+    if domain and (len(domain) > 253 or any(
+            not label or len(label) > 63 or label.startswith("-") or label.endswith("-")
+            for label in domain.split("."))):
+        raise ValueError("DOMAIN no válido")
+    ZoneInfo(values["TIMEZONE"])
+    modules = values.get("MODULES", "").split()
+    if len(set(modules)) != len(modules) or set(modules).difference(contract["modules"]):
+        raise ValueError("MODULES contiene módulos desconocidos o repetidos")
+    if values.get("FORM_ENDPOINT"):
+        url = urlsplit(values["FORM_ENDPOINT"])
+        if not url.hostname or url.port == 0 or "\\" in url.netloc:
+            raise ValueError("FORM_ENDPOINT no válido")
+
+
+def configure(site, args):
+    contract = json.loads((site / "contract.json").read_text())
+    path = site / "foundry.conf"
+    defaults = path.read_text()
+    if not defaults.startswith("# Foundry template\n"):
+        raise ValueError("usa el repositorio de la plantilla original")
+    values = read_fields(defaults, contract["fields"])
+    if values["SITE_NAME"] not in ("", "mi-sitio"):
+        raise ValueError("el origen ya tiene un cliente configurado")
+    if args.manifest:
+        if args.title or args.fields:
+            raise ValueError("no mezcles --manifest con opciones manuales")
+        text = sys.stdin.read() if args.manifest == "-" else Path(args.manifest).read_text()
+        incoming = read_fields(text, contract["fields"])
+        for key in ("CONTRACT", "STACK", "SITE_NAME", "SITE_TITLE"):
+            if not incoming.get(key):
+                raise ValueError(f"falta {key} en el manifiesto")
+        values.update(incoming)
+    else:
+        values["SITE_NAME"] = args.dest.name
+        values["SITE_TITLE"] = args.title or args.dest.name.replace("-", " ").capitalize()
+        seen = set()
+        for item in args.fields:
+            key, sep, value = item.partition("=")
+            if not sep or key in seen or key not in values or key in (
+                    "CONTRACT", "STACK", "SITE_NAME", "SITE_TITLE"):
+                raise ValueError(f"opción desconocida o repetida: {key}")
+            seen.add(key)
+            values[key] = value
+    validate(values, contract)
+    if contract["stack"] == "wordpress":
+        config = site / ".ddev/config.yaml"
+        content, count = re.subn(r"^name:.*$", "name: " + values["SITE_NAME"],
+                                 config.read_text(), count=1, flags=re.MULTILINE)
+        if not count:
+            raise ValueError("falta name en .ddev/config.yaml")
+        config.write_text(content)
+    lines = ["# Configuración del sitio. Sin secretos. Credenciales en .env."]
+    for key, value in values.items():
+        lines.append(key + "='" + value.replace("'", "'\\''") + "'")
+    path.write_text("\n".join(lines) + "\n")
+    subprocess.run(["bash", "-ec", "source bin/lib/foundry.sh; load_foundry"], cwd=site, check=True)
+    return values
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("dest", type=Path, help="carpeta nueva, fuera de la plantilla")
+    parser.add_argument("--title", help="nombre comercial")
+    parser.add_argument("--set", dest="fields", action="append", default=[], metavar="CLAVE=valor")
+    parser.add_argument("--manifest", help="foundry.conf de Wivero o - para stdin")
+    parser.add_argument("--dry-run", action="store_true", help="validar sin crear el proyecto")
+    args = parser.parse_args()
+    dest = args.dest.parent.resolve() / args.dest.name
+    if not dest.parent.is_dir() or dest.exists() or dest.is_symlink() or dest.resolve().is_relative_to(ROOT):
+        parser.error("se necesita una carpeta nueva fuera de la plantilla")
+    try:
+        revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+            site = Path(tmp) / "site"
+            site.mkdir()
+            archive = Path(tmp) / "source.tar"
+            subprocess.run(["git", "archive", "-o", archive, revision], cwd=ROOT, check=True)
+            subprocess.run(["tar", "-xf", archive, "-C", site], check=True)
+            values = configure(site, args)
+            if not args.dry_run:
+                subprocess.run(["git", "init", "-q", "-b", "main"], cwd=site, check=True)
+                site.rename(dest)
+        print(json.dumps({"stack": values["STACK"], "name": values["SITE_NAME"],
+                          "path": str(dest), "revision": revision, "created": not args.dry_run}))
+    except (OSError, ValueError, ZoneInfoNotFoundError, subprocess.CalledProcessError) as exc:
+        parser.error(str(exc))
+
+
+if __name__ == "__main__":
+    main()

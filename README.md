@@ -7,6 +7,44 @@ Plantilla base para webs WordPress de clientes, con [Bedrock](https://roots.io/b
 - La configuración de cada entorno vive en `.env`, que nunca se versiona.
 - Analíticas, formulario de contacto, SEO, registro de actividad, textos legales y marca del cliente vienen **ya configurados**: sirve igual para una empresa, una clínica, un restaurante o una tienda.
 
+## Crear un sitio independiente
+
+Desde un clon de la plantilla, con Git, Bash, tar y Python 3.9+ con zonas horarias.
+El directorio padre debe existir. El nombre de la carpeta admite de 2 a 32 letras
+minúsculas, dígitos y guiones, debe empezar por letra y terminar en letra o número.
+
+```bash
+bin/new-site ../cafe-sur --title "Café del Sur" --set TIMEZONE=Atlantic/Canary --set BRAND_COLOR=#165346
+cd ../cafe-sur
+bin/foundry config
+ddev setup
+```
+
+Guarda la contraseña de administrador que muestra el alta y abre https://cafe-sur.ddev.site. Configura `ADMIN_EMAIL` antes de recibir mensajes. Por defecto es una dirección local. Para una tienda añade `--set MODULES=shop` al crear la copia. DDEV instalará los módulos en el primer setup.
+
+La copia sale del último commit local de la plantilla. No arrastra el historial,
+los remotos ni archivos locales sin versionar. Usa siempre un clon base sin datos
+de clientes. El nuevo repositorio queda en `main` sin commits. Revisa
+`foundry.conf` y los cambios antes del primer commit. La creación no instala
+dependencias ni publica el sitio. Añade `--dry-run` para validar sin escribir el destino.
+
+### Automatizar con Wivero
+
+El mismo comando acepta el `foundry.conf` de Wivero, sin acceso a su API ni claves.
+Elige una de estas alternativas desde el clon base.
+
+```bash
+bin/new-site ../otro-sitio --manifest /ruta/al/foundry.conf
+bin/new-site ../otro-sitio --manifest - < /ruta/al/foundry.conf
+```
+
+La importación conserva `SITE_NAME` aunque la carpeta se llame de otra forma.
+Usa el formato de Wivero con valores entrecomillados, `CONTRACT='1'`, `STACK`,
+`SITE_NAME` y `SITE_TITLE`. La salida JSON indica pila, nombre, ruta, revisión
+y si se creó el proyecto. Un fallo devuelve un código distinto de cero. No se
+sobrescriben carpetas existentes. El runner de Wivero puede seguir escribiendo
+directamente el manifiesto en su copia como hasta ahora.
+
 ## El recorrido completo
 
 | Paso | Cuándo | Guía |

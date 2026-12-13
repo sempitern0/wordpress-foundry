@@ -99,7 +99,7 @@ expect "acepta un manifiesto válido" bash -c "test $RC -eq 0 && grep -q 'DOMAIN
 echo "contrato con WordPress Factory"
 cp "${REPO}/foundry.conf" "${WORK}/foundry.conf.bak"
 # shellcheck disable=SC2016 # literales a propósito
-for bad in 'SITE_TITLE="$(touch pwned)"' 'SITE_TITLE=`touch pwned`' 'SITE_TITLE=x; touch pwned' 'touch pwned' "SITE_TITLE='a'\$(touch pwned)" \
+for bad in "PATH='local'" "SITE_NAME='repetido'" 'SITE_TITLE="$(touch pwned)"' 'SITE_TITLE=`touch pwned`' 'SITE_TITLE=x; touch pwned' 'touch pwned' "SITE_TITLE='a'\$(touch pwned)" \
   'SITE_TITLE="${HOME}"' "SITE_TITLE='sin cerrar" "CONTRACT='2'" "STACK='astro'"; do
   printf '%s\n' "${bad}" >>"${REPO}/foundry.conf"
   foundry config

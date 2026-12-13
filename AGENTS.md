@@ -4,6 +4,8 @@ Plantilla Bedrock para múltiples clientes. Mantén los valores particulares fue
 
 ## Dónde empezar
 
+- Creación independiente · `bin/new-site` exporta HEAD. Prueba en una copia temporal con la revisión actual y ejecuta `python3 tests/new-site.py`. Mantén la interfaz compatible entre ambas plantillas y con el manifiesto de Wivero.
+
 - Configuración por entorno · `config/application.php` y `config/environments`. Para el flujo local consulta la sección pertinente de `docs/desarrollo.md`.
 - Alta de sitios · Sigue `bin/foundry`, `bin/lib/foundry.sh` y `base/provision.sh` hasta `base/provision.php`. Comprueba que repetir la provisión respete el contenido existente.
 - Módulos · Consulta `modules/README.md` y compara `modules/shop` con `modules/elementor`. Activarlos modifica el repositorio. Al cambiar módulos o validación sincroniza `contract.json`, sube la versión si rompes compatibilidad y señala la copia afectada en Wivero.

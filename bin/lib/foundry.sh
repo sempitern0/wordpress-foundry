@@ -21,10 +21,19 @@ foundry_slug() { tr '[:upper:]_. ' '[:lower:]---' <<<"$1" | tr -cd 'a-z0-9-'; }
 foundry_literal() {
   local sq="'" line n=0 value
   value="((${sq}[^${sq}]*${sq}|\\\\${sq})+|\"[^\"\$\`\\\\]*\"|[A-Za-z0-9._/%:@+,-]*)"
+  local key seen=" "
   while IFS= read -r line || [[ -n "${line}" ]]; do
     n=$((n + 1))
     [[ "${line}" =~ ^[[:space:]]*(#.*)?$ || "${line}" =~ ^[A-Z][A-Z0-9_]*=${value}([[:space:]]+#.*|[[:space:]]*)$ ]] ||
       foundry_die "foundry.conf: línea ${n} no válida: solo se admite CLAVE='valor', sin código"
+    [[ "${line}" =~ ^[A-Z] ]] || continue
+    key=${line%%=*}
+    [[ "${seen}" != *" ${key} "* ]] || foundry_die "foundry.conf: campo repetido no válido: ${key}"
+    seen+="${key} "
+    case "${key}" in
+      CONTRACT|STACK|SITE_NAME|SITE_TITLE|DOMAIN|ADMIN_USER|ADMIN_EMAIL|LOCALE|BRAND_COLOR|BRAND_ACCENT|TIMEZONE|LANGUAGES|PERMALINKS|MODULES) ;;
+      *) grep -qs "^${key}=" "${FOUNDRY_MODULES_DIR}"/*/settings.conf || foundry_die "foundry.conf: campo no válido: ${key}" ;;
+    esac
   done <"$1"
 }
 
