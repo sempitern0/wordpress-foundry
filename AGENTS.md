@@ -26,3 +26,10 @@ git grep -IlF -e 'TÉRMINO' -- bin base modules tests web/app/mu-plugins
 ```
 
 Usa `git grep -nF -e 'TÉRMINO' -- ruta` en los candidatos y lee solo el bloque relevante y su prueba. Para archivos nuevos consulta también el estado de Git. Evita volcar secretos, dependencias, binarios o registros completos. Revisa `git diff --check` y resume en español los cambios, las pruebas ejecutadas y lo pendiente.
+
+## Seguridad
+
+- Nunca muestres secretos, datos personales ni volcados en respuestas, registros, pruebas o commits. Usa datos ficticios. Mantén las credenciales privadas en el servidor y separa desarrollo y producción.
+- Revisa las rutas con `git diff --cached --name-only`. Solo se admiten los archivos y variables de entorno autorizados en `.github/check-env.py`. Usa valores de ejemplo o claves expresamente publicables.
+- Antes de publicar, ejecuta `python3 .github/check-env.py` y revisa los cambios con Gitleaks en modo `--redact=100`. No desactives controles ni amplíes excepciones para resolver alertas.
+- Si detectas un secreto real, detén la publicación, comunica solo la ubicación y solicita su revocación y rotación. No reescribas el historial sin autorización.
