@@ -99,7 +99,7 @@ smoke: ## Smoke test del hardening (y de los módulos activos) contra la web loc
 
 check: lint test test-shell ## Todo lo rápido: lint, tests PHP y pruebas de scripts
 
-test-vps: ## Despliegue y copias de punta a punta contra un VPS falso (Docker, ~2 min)
+test-vps: ## Despliegue y copias de punta a punta contra un VPS falso (Docker, 5-10 min)
 	tests/vps/run.sh
 
 ##@ Despliegue

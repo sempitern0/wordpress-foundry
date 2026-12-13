@@ -6,10 +6,12 @@
 #       usuario del sitio, base de datos, php-fpm, nginx y wp-cron
 #   deploy/server/provision-site.sh env <sitio>
 #       después de bin/server-init: DB_* en shared/.env y permisos de shared/
+#   deploy/server/provision-site.sh reload-php <sitio>
+#       recarga php-fpm (lo usa preview.sh al borrar)
 #
 # Solo crea: lo que ya existe no se toca, así que se puede repetir.
 # Variables opcionales: DEPLOY_PATH (/srv/www/<sitio>), DEPLOY_USER (deploy) y
-# PHP_VERSION (8.4).
+# PHP_VERSION (8.4). Para las vistas previas (preview.sh), CERT_NAME y PREVIEW=1.
 #
 # La contraseña de la base de datos se genera aquí y se guarda en
 # /etc/foundry-sites/<sitio>.db-password (solo root), de donde la lee `env`.
@@ -23,7 +25,7 @@ die() {
   printf '\033[1;31mxx %s\033[0m\n' "$*" >&2
   exit 1
 }
-usage() { die "Uso: $0 site <sitio> <dominio> | $0 env <sitio>"; }
+usage() { die "Uso: $0 site <sitio> <dominio> | $0 env <sitio> | $0 reload-php <sitio>"; }
 
 cmd="${1:-}"
 SITIO="${2:-}"
@@ -35,6 +37,11 @@ PHP_VERSION="${PHP_VERSION:-8.4}"
 [[ "${DEPLOY_PATH}" =~ ^/[A-Za-z0-9._/-]+$ ]] || die "DEPLOY_PATH inválido: ${DEPLOY_PATH}"
 [[ "${PHP_VERSION}" =~ ^[0-9]+\.[0-9]+$ ]] || die "PHP_VERSION inválida: ${PHP_VERSION}"
 ((EUID == 0)) || die "Ejecútalo como root"
+CERT_NAME="${CERT_NAME:-}"
+[[ -z "${CERT_NAME}" || "${CERT_NAME}" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || die "CERT_NAME inválido: ${CERT_NAME}"
+# Una vista previa comparte servidor con muchas: menos procesos y cerrada a buscadores.
+max_children=10 noindex=""
+[[ "${PREVIEW:-}" != 1 ]] || max_children=3 noindex='add_header X-Robots-Tag "noindex, nofollow, noarchive" always;'
 PASS_FILE="/etc/foundry-sites/${SITIO}.db-password"
 # Marca de que la cuenta ${SITIO} la creó este script para un sitio.
 SITE_MARK="/etc/foundry-sites/${SITIO}.site"
@@ -53,10 +60,14 @@ case "${SITIO}" in
 esac
 [[ "${SITIO}" != "${DEPLOY_USER}" ]] || die "El sitio no puede llamarse como DEPLOY_USER (${DEPLOY_USER})"
 
-# reload <servicio>: con systemd recarga; sin él (contenedores) lo deja al llamante.
+# reload <servicio>: con systemd o, sin él (contenedores), por señal si está en marcha.
 reload() {
   if [[ -d /run/systemd/system ]]; then
     systemctl reload "$1"
+  elif [[ "$1" == nginx && -s /run/nginx.pid ]]; then
+    nginx -s reload
+  elif [[ "$1" == php* && -s "/run/php/$1.pid" ]]; then
+    kill -USR2 "$(<"/run/php/$1.pid")"
   else
     warn "Sin systemd: recarga $1 a mano"
   fi
@@ -77,7 +88,8 @@ cmd_site() {
   local dominio="${1:-}"
   [[ "${dominio}" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || usage
   id -u "${DEPLOY_USER}" >/dev/null 2>&1 || die "No existe el usuario ${DEPLOY_USER} (ver «Servidor (una vez)»)"
-  local cert="/etc/letsencrypt/live/${dominio}/fullchain.pem"
+  local cert_name="${CERT_NAME:-${dominio}}"
+  local cert="/etc/letsencrypt/live/${cert_name}/fullchain.pem"
   [[ -f "${cert}" ]] || die "Falta ${cert}. Primero:
   certbot certonly --webroot -w /var/www/html -d ${dominio} -d www.${dominio}"
 
@@ -116,14 +128,16 @@ SQL
 
   log "3. php-fpm"
   render php-fpm-pool.conf "/etc/php/${PHP_VERSION}/fpm/pool.d/${SITIO}.conf" \
-    -e "s|__SITE__|${SITIO}|g" -e "s|__SITE_USER__|${SITIO}|g" -e "s|__DEPLOY_PATH__|${DEPLOY_PATH}|g"
+    -e "s|__SITE__|${SITIO}|g" -e "s|__SITE_USER__|${SITIO}|g" -e "s|__DEPLOY_PATH__|${DEPLOY_PATH}|g" \
+    -e "s|__MAX_CHILDREN__|${max_children}|g"
   "php-fpm${PHP_VERSION}" -t 2>&1 | tail -n 1
   reload "php${PHP_VERSION}-fpm"
 
   log "4. nginx"
   render nginx-site.conf "/etc/nginx/sites-available/${SITIO}" \
     -e "s|__DOMAIN__|${dominio}|g" -e "s|__DEPLOY_PATH__|${DEPLOY_PATH}|g" \
-    -e "s|__PHP_SOCK__|/run/php/${SITIO}.sock|g"
+    -e "s|__PHP_SOCK__|/run/php/${SITIO}.sock|g" -e "s|__CERT_NAME__|${cert_name}|g" \
+    -e "s|__NOINDEX__|${noindex}|g"
   ln -sfn "/etc/nginx/sites-available/${SITIO}" "/etc/nginx/sites-enabled/${SITIO}"
   nginx -t 2>&1 | tail -n 1
   reload nginx
@@ -176,5 +190,6 @@ cmd_env() {
 case "${cmd}" in
   site) cmd_site "${3:-}" ;;
   env) cmd_env ;;
+  reload-php) reload "php${PHP_VERSION}-fpm" ;;
   *) usage ;;
 esac

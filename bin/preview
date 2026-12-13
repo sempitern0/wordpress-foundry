@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+#
+# Vistas previas: webs temporales en el servidor de vistas previas.
+#
+#   bin/preview name             un nombre nuevo: <SITE_NAME>-<10 caracteres al azar>
+#   bin/preview create           prepara la web en el servidor (se puede repetir)
+#   bin/preview delete [--yes]   la borra del servidor
+#
+# create, delete y `bin/deploy preview` leen PREVIEW_NAME, PREVIEW_HOST y
+# PREVIEW_DOMAIN del entorno (ver deploy/preview.conf). El usuario de despliegue solo
+# puede pedir esas dos cosas a root: deploy/server/preview.sh comprueba cada dato.
+
+# shellcheck disable=SC2016 # los scripts remotos se expanden en el servidor
+set -euo pipefail
+# shellcheck source=bin/lib/common.sh
+source "$(dirname "$0")/lib/common.sh"
+
+REMOTE_PREVIEW=/usr/local/sbin/foundry-preview-wordpress
+
+case "${1:-}" in
+  name)
+    load_foundry
+    # Sin sufijo se podría adivinar: el nombre sale del negocio del cliente.
+    suffix="$(openssl rand -hex 5)"
+    echo "${SITE_NAME}-${suffix}"
+    ;;
+  create)
+    load_config preview
+    say "Preparando ${SITE_URL}"
+    remote 'sudo -n "$1" create "$2"' "${REMOTE_PREVIEW}" "${PREVIEW_NAME}"
+    say "Listo. Siguiente paso: bin/deploy preview y, la primera vez, bin/push-content preview"
+    ;;
+  delete)
+    load_config preview
+    if [[ "${2:-}" != "--yes" ]]; then
+      read -r -p "Se borra ${SITE_URL}. Escribe ${PREVIEW_NAME} para continuar: " answer || true
+      [[ "${answer:-}" == "${PREVIEW_NAME}" ]] || die "Cancelado: no se ha borrado nada"
+    fi
+    remote 'sudo -n "$1" delete "$2"' "${REMOTE_PREVIEW}" "${PREVIEW_NAME}"
+    ;;
+  *) die "Uso: bin/preview name | create | delete [--yes]" ;;
+esac

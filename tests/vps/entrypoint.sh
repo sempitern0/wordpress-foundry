@@ -42,7 +42,11 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=$DOMINIO" \
 # shellcheck disable=SC2016 # $http_host es una variable de nginx
 sed -i 's|include fastcgi_params;|include fastcgi_params;\n        fastcgi_param HTTP_HOST $http_host;|' \
   /etc/nginx/sites-available/$SITIO
-rm -f /etc/nginx/sites-enabled/default
+
+log "Vistas previas (PRUEBA: el comodín también es autofirmado)"
+install -d /etc/letsencrypt/live/vistas.localhost
+cp /etc/letsencrypt/live/$DOMINIO/*.pem /etc/letsencrypt/live/vistas.localhost/
+"$SRC/preview.sh" install vistas.localhost
 
 log "php-fpm y nginx (PRUEBA: sin systemd, se arrancan a mano)"
 php-fpm8.4 -D

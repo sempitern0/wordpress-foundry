@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2034,SC2153 # variables usadas por los scripts que cargan este fichero
-# Funciones compartidas por bin/deploy, bin/rollback y bin/server-init.
+# Funciones compartidas por bin/deploy, bin/rollback, bin/preview y bin/server-init.
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # shellcheck source=bin/lib/foundry.sh
@@ -38,6 +38,9 @@ load_config() {
     [[ -n "${!var:-}" ]] || die "${conf}: falta ${var}"
     [[ "${!var}" != *CHANGE_ME* ]] || die "${conf}: ${var} sigue con CHANGE_ME"
   done
+  # El nombre forma parte de la ruta y de la dirección (deploy/preview.conf).
+  [[ "$(basename "${conf}")" != preview.conf || "${PREVIEW_NAME:-}" =~ ^[a-z][a-z0-9-]{0,30}[a-z0-9]-[a-z0-9]{10}$ ]] ||
+    die "PREVIEW_NAME no válido: créalo con bin/preview name"
   [[ "${DEPLOY_PATH}" =~ ^/[A-Za-z0-9._/-]+$ ]] || die "DEPLOY_PATH inválido: ${DEPLOY_PATH}"
   [[ "${KEEP_RELEASES}" =~ ^[0-9]+$ && "${KEEP_RELEASES}" -ge 2 ]] || die "KEEP_RELEASES debe ser >= 2"
   # Una sola ruta o comando, sin espacios ni argumentos. Para un .phar, dale

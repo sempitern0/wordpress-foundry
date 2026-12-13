@@ -109,7 +109,7 @@ Y allí, como root y desde `/root/foundry`:
 1. **Certificado.** nginx tiene que servir `/.well-known/acme-challenge/` desde `/var/www/html`; el sitio `default` de Debian ya lo hace.
 
    ```bash
-   certbot certonly --webroot -w /var/www/html -d "$DOMINIO" -d "www.$DOMINIO"
+   certbot certonly --webroot -w /var/www/html -d "$DOMINIO" -d "www.$DOMINIO" --deploy-hook 'systemctl reload nginx'
    ```
 
 2. **Sitio.** [provision-site.sh](server/provision-site.sh) crea con las plantillas de `deploy/server/`:
@@ -153,6 +153,64 @@ Y allí, como root y desde `/root/foundry`:
 6. **Copias de seguridad.** Ver [Copias de seguridad](#copias-de-seguridad).
 
 7. **Antes de dar la web por lanzada:** sigue la lista de lanzamiento, `docs/cliente/lanzamiento.md` (la crea `bin/foundry client-docs https://<dominio>`).
+
+## Vistas previas
+
+Opcional: producción no necesita nada de esto. Son webs temporales para enseñar el trabajo
+al cliente, en `https://<sitio>-<azar>.<dominio>`.
+Van en **un servidor solo para ellas**, nunca en el de producción, que también
+puede alojar las de astro-foundry. Llevan `noindex` y el nombre no se puede adivinar, pero no
+piden contraseña: no pongas en ellas datos reales de clientes.
+
+Una vez por servidor, como root y con lo de «Preparar el VPS» hecho:
+
+1. Apunta en el DNS `*.vistas.ejemplo.com` al servidor. Mejor un dominio distinto del de tu negocio.
+2. Saca el certificado comodín. Necesita el complemento de certbot de tu proveedor de DNS
+   (`python3-certbot-dns-…`), que es lo que permite renovarlo solo:
+
+   ```bash
+   certbot certonly --dns-PROVEEDOR -d '*.vistas.ejemplo.com' --cert-name vistas.ejemplo.com --deploy-hook 'systemctl reload nginx'
+   ```
+
+3. Desde una copia de **esta plantilla** (no del repositorio de un cliente):
+
+   ```bash
+   apt install -y sudo procps && deploy/server/preview.sh install vistas.ejemplo.com
+   ```
+
+   Repítelo para actualizarlo. Copia `deploy/server/` a `/opt/foundry-preview/wordpress` y
+   deja a `deploy` pedir a root solo tres cosas: crear, borrar y listar vistas previas.
+   También cambia el sitio por defecto de nginx por un 404, para que un subdominio
+   desconocido no enseñe la web de otro cliente.
+
+Por cada web, desde tu máquina:
+
+```bash
+export PREVIEW_HOST=<servidor> PREVIEW_DOMAIN=vistas.ejemplo.com PREVIEW_NAME="$(bin/preview name)"
+```
+
+Guarda ese nombre: hace falta para actualizarla y borrarla.
+
+```bash
+bin/preview create && bin/deploy preview && bin/push-content preview
+```
+
+Para publicar cambios de código, solo `bin/deploy preview`. **`bin/push-content` sustituye
+lo que el equipo haya escrito en la vista previa.**
+
+```bash
+bin/preview delete
+```
+
+
+Al borrarla se guarda antes una copia de la base de datos y de `uploads` en
+`/var/backups/foundry-previews/`, solo para root. Dura `COPY_DAYS` días (30); las caducadas
+se quitan en el siguiente borrado. Si la copia falla, no se borra nada.
+
+Cada web tiene su usuario, su base de datos y hasta 3 procesos de PHP (10 en producción).
+
+Límites: 40 vistas previas por servidor (`MAX_PREVIEWS` en `/etc/foundry-preview.conf`).
+En el servidor, `foundry-preview-wordpress list` dice cuáles hay y desde cuándo.
 
 ## Copias de seguridad
 
@@ -263,13 +321,13 @@ Con esta configuración, quien se haga con el control de root del VPS puede borr
 tests/vps/run.sh
 ```
 
-En unos 2 minutos (la primera vez algo más, por la imagen) comprueba:
+En unos 5-10 minutos comprueba:
 
 1. `provision-site.sh` y `bin/server-init`, también que repetirlos no cambia nada;
 2. el primer despliegue, la instalación de WordPress y el smoke test del hardening contra el VPS;
 3. un segundo despliegue con health check, y que lo que no cambia se comparte por hardlink;
 4. un despliegue con un error fatal de PHP: se detiene antes de publicar. Otro que solo falla en la web: se publica, el health check lo detecta y vuelve solo a la release anterior;
-5. `bin/rollback`;
+5. `bin/rollback`, `bin/push-content` (si hay un WordPress local instalado) y las vistas previas: alta, límites, permisos, copia y borrado;
 6. `foundry-backup init`, `run`, `check` y `restore-test` contra un rest-server, con avisos por webhook;
 7. una copia con la base de datos parada: los ficheros se copian, termina con error y avisa;
 8. la limpieza: no quedan contenedores y la copia de trabajo de git no cambia.

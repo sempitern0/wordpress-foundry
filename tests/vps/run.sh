@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Prueba de punta a punta del despliegue y las copias contra un VPS falso
+# Prueba de punta a punta del despliegue, las vistas previas y las copias contra un VPS falso
 # (Debian 13 en Docker, provisionado como dice deploy/README.md).
 #
 #   tests/vps/run.sh           levanta, prueba y lo desmonta todo
@@ -210,6 +210,70 @@ if (cd "${ROOT}" && ddev wp core is-installed >/dev/null 2>&1); then
 else
   echo "  - omitido: ejecuta antes ddev setup"
 fi
+
+# --- 5c. Vistas previas -----------------------------------------------------------
+step "5c. Vistas previas"
+# Las direcciones de una vista previa no llevan puerto: curl las lleva al VPS falso.
+echo "connect-to = \":443:127.0.0.1:${FAKE_VPS_HTTPS_PORT}\"" >"${WORK}/.curlrc"
+in_preview() { # in_preview <nombre> <comando…>
+  env CURL_HOME="${WORK}" PREVIEW_NAME="$1" PREVIEW_HOST=127.0.0.1 PREVIEW_PORT="${FAKE_VPS_SSH_PORT}" PREVIEW_DOMAIN=vistas.localhost \
+    PREVIEW_SSH_OPTS="-i ${FAKE_VPS_KEY} -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR" "${@:2}"
+}
+pcurl() { CURL_HOME="${WORK}" curl -sk -4 "$@"; }
+pcode() { pcurl -o /dev/null -w '%{http_code}' "$@"; }
+sudo_preview() { remote "sudo -n /usr/local/sbin/foundry-preview-wordpress $1"; }
+denied() { ! "$@" >/dev/null 2>&1; }
+name1="$("${ROOT}/bin/preview" name)"
+name2="sitio-con-el-nombre-mas-largo-ab-0123456789"
+id1="pv_${name1##*-}"
+url1="https://${name1}.vistas.localhost"
+expect "el nombre lleva un sufijo al azar" grep -qE '^[a-z0-9-]+-[a-z0-9]{10}$' <<<"${name1}"
+expect "sin crearla no se puede desplegar" denied in_preview "${name1}" "${ROOT}/bin/deploy" preview HEAD
+expect "bin/preview create" quiet preview-1 in_preview "${name1}" "${ROOT}/bin/preview" create
+env_sum="$(remote "md5sum /srv/www/${id1}/shared/.env")"
+expect "shared/.env completo, de ese sitio y sin indexar" on_vps \
+  "! grep -qE 'CHANGE_ME|generateme' /srv/www/${id1}/shared/.env && grep -qx \"WP_ENV='staging'\" /srv/www/${id1}/shared/.env &&
+   test \$(stat -c %a:%U:%G /srv/www/${id1}/shared/.env) = 640:deploy:${id1}"
+expect "repetirlo no falla" quiet preview-1b in_preview "${name1}" "${ROOT}/bin/preview" create
+expect "ni cambia shared/.env" test "$(remote "md5sum /srv/www/${id1}/shared/.env")" = "${env_sum}"
+expect "bin/deploy preview" quiet preview-2 in_preview "${name1}" "${ROOT}/bin/deploy" preview HEAD
+if (cd "${ROOT}" && ddev wp core is-installed >/dev/null 2>&1); then
+  expect "bin/push-content preview" quiet preview-3 in_preview "${name1}" "${ROOT}/bin/push-content" preview --yes
+else
+  expect "WordPress se instala" quiet preview-3 remote "cd /srv/www/${id1}/current && wp core install --url=${url1} --title=Vista \
+    --admin_user=admin --admin_password=$(openssl rand -hex 12) --admin_email=admin@example.com --skip-email"
+fi
+expect "otro despliegue, ya con health check" quiet preview-4 in_preview "${name1}" "${ROOT}/bin/deploy" preview "${sha2}"
+expect "la portada responde 200" test "$(pcode "${url1}/")" = 200
+expect "con noindex en la página" grep -q "noindex" < <(pcurl "${url1}/")
+expect "y en la cabecera" grep -qi '^x-robots-tag: noindex' < <(pcurl -I "${url1}/")
+expect "la web de producción no lleva esa cabecera" denied grep -qi '^x-robots-tag' < <(curl -skI -4 "${SITE_URL}/")
+expect "una segunda, con el nombre más largo" quiet preview-5 in_preview "${name2}" "${ROOT}/bin/preview" create
+expect "no puede leer la configuración de la primera" denied vps runuser -u pv_0123456789 -- cat "/srv/www/${id1}/shared/.env"
+expect "ni su base de datos" denied on_vps "mariadb -u pv_0123456789 -p\$(cat /etc/foundry-sites/pv_0123456789.db-password) -e 'SHOW TABLES' ${id1}"
+expect "un subdominio desconocido no enseña ninguna" test "$(pcode https://otra.vistas.localhost/)" = 404
+for bad in cliente mi-sitio '../../../etc-0123456789' 'Sitio-0123456789' 'sitio-0123456789 otro' "intruso-${name1##*-}"; do
+  expect "create rechaza «${bad}»" denied sudo_preview "create '${bad}'"
+  expect "delete rechaza «${bad}»" denied sudo_preview "delete '${bad}'"
+done
+expect "deploy no puede reinstalar" denied sudo_preview "install otro.localhost"
+expect "ni usar sudo para otra cosa" denied remote "sudo -n id"
+expect "ni cambiar lo que ejecuta root" denied remote "echo >> /opt/foundry-preview/wordpress/preview.sh"
+expect "borrar pide confirmación" denied in_preview "${name1}" "${ROOT}/bin/preview" delete </dev/null
+expect "y sin ella sigue en pie" test "$(pcode "${url1}/")" = 200
+expect "bin/preview delete --yes" quiet preview-6 in_preview "${name1}" "${ROOT}/bin/preview" delete --yes
+expect "ya no responde" test "$(pcode "${url1}/")" = 404
+expect "repetirlo no falla" quiet preview-7 in_preview "${name1}" "${ROOT}/bin/preview" delete --yes
+expect "guarda una copia con la base de datos y uploads, solo para root" on_vps \
+  "f=\$(ls /var/backups/foundry-previews/*-${name1}.tar.gz) && test \$(stat -c %a:%U \$f) = 600:root && tar -tzf \$f | grep -qx ${id1}.sql &&
+   tar -tzf \$f | grep -q ^uploads/ && tar -xzOf \$f ${id1}.sql | grep -q 'CREATE TABLE \`wp_options\`'"
+expect "no deja nada más en el servidor" test -z "$(on_vps "find / -xdev \( -path /proc -o -path /sys -o -path /repo -o -path /var/backups/foundry-previews \) -prune -o -name '*${name1##*-}*' -print")"
+expect "ni usuario, grupo o base de datos" on_vps \
+  "! getent passwd ${id1} && ! getent group ${id1} && test -z \"\$(mariadb -N -e \"SELECT User FROM mysql.user WHERE User='${id1}'; SHOW DATABASES LIKE '${id1}'\")\""
+expect "se puede volver a crear con el mismo nombre" quiet preview-8 in_preview "${name1}" "${ROOT}/bin/preview" create
+expect "la segunda vista previa y la web de producción siguen" bash -c '[[ "$1" == *"$2"* && "$3" == 200 ]]' _ "$(sudo_preview list)" "${name2}" "$(http_code /)"
+on_vps "foundry-preview-wordpress delete ${name1}; foundry-preview-wordpress delete ${name2}" >/dev/null 2>&1
+expect "php-fpm sigue en marcha tras borrarlas todas" test "$(http_code "/?sin-cache=1")" = 200
 
 # --- 6. Copias ----------------------------------------------------------------
 step "6. foundry-backup contra rest-server"

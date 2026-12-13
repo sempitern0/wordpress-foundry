@@ -9,6 +9,8 @@ Plantilla Bedrock para múltiples clientes. Mantén los valores particulares fue
 - Módulos · Consulta `modules/README.md` y compara `modules/shop` con `modules/elementor`. Activarlos modifica el repositorio. Al cambiar módulos o validación sincroniza `contract.json`, sube la versión si rompes compatibilidad y señala la copia afectada en Wivero.
 - Comportamiento permanente · Busca en `web/app/mu-plugins/foundry-*.php`. Para despliegues consulta `deploy/README.md` y los scripts de `bin/lib`.
 
+- Vistas previas · `bin/preview` pide a root, con sudo, `deploy/server/preview.sh`. Es opcional: producción no depende de ello. Valida todo dato que llegue de fuera y prueba el caso que debe fallar.
+
 ## Verificación
 
 Ejecuta `make test-shell` para scripts y contrato sin red. Para PHP usa `make lint` y `make test` con DDEV. `make check` reúne los tres. Comprueba el sitio local con `make smoke` si cambian módulos o hardening. Para despliegues usa `make test-vps` con Docker. Evita importar bases, activar módulos o publicar como parte de una revisión.
