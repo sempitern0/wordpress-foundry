@@ -1,11 +1,26 @@
-# wordpress-foundry
+<div align="center">
+  <img src="web/foundry.svg" width="88" height="88" alt="" />
+  <h1>WordPress Foundry</h1>
+  <p><strong>Una base reproducible para cada web que el cliente gestiona</strong></p>
 
-Plantilla base para webs WordPress de clientes, con [Bedrock](https://roots.io/bedrock/) y [DDEV](https://ddev.com/) sobre WSL2.
+<img alt="WordPress" src="https://img.shields.io/badge/WordPress-206581?style=flat-square" />
+<img alt="Bedrock" src="https://img.shields.io/badge/Bedrock-104859?style=flat-square" />
+<img alt="Composer" src="https://img.shields.io/badge/Composer-694930?style=flat-square" />
+<img alt="DDEV" src="https://img.shields.io/badge/DDEV-19558c?style=flat-square" />
 
-- **Un repo por cliente**, creado a partir de esta plantilla.
-- WordPress, plugins y temas se instalan **con Composer**. El cliente edita contenido, pero no instala código (`DISALLOW_FILE_MODS`).
-- La configuración de cada entorno vive en `.env`, que nunca se versiona.
-- Analíticas, formulario de contacto, SEO, registro de actividad, textos legales y marca del cliente vienen **ya configurados**: sirve igual para una empresa, una clínica, un restaurante o una tienda.
+[Crear un sitio](#crear-un-sitio-independiente) · [Comandos](#comandos) · [Módulos](modules/README.md) · [Despliegue](deploy/README.md)
+
+</div>
+
+Elige esta plantilla si el cliente editará contenidos desde WordPress o necesita módulos como una tienda. Crea un repositorio por cliente, de forma independiente o desde Wivero mediante `foundry.conf`.
+
+| Responsabilidad | Cómo se gestiona |
+| --- | --- |
+| Contenido | El cliente publica desde el escritorio. La instalación de código está restringida. |
+| Código y entornos | Composer fija WordPress, temas y plugins. Cada entorno conserva su propio `.env` fuera de Git. |
+| Identidad | Configura el logotipo del tema y el icono del sitio en WordPress. El icono del cliente sustituye al predeterminado en la web, el acceso y el escritorio. |
+
+Para preparar el entorno consulta la [guía de desarrollo](docs/desarrollo.md). Antes de entregar, revisa la marca, el formulario, las analíticas y los textos legales con el cliente.
 
 ## Crear un sitio independiente
 

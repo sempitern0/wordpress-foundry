@@ -48,6 +48,22 @@ add_action('init', static function (): void {
         return;
     }
 
+    // El icono del cliente tiene prioridad en la web, el acceso y el escritorio.
+    $defaultIcons = static function (): void {
+        if (has_site_icon() || is_customize_preview()) {
+            return;
+        }
+
+        foreach ([32, 192, 512] as $size) {
+            printf('<link rel="icon" sizes="%1$dx%1$d" href="%2$s">' . PHP_EOL, $size, esc_url(home_url("/icon-{$size}.png")));
+        }
+        printf('<link rel="apple-touch-icon" sizes="180x180" href="%s">' . PHP_EOL, esc_url(home_url('/apple-touch-icon.png')));
+        printf('<link rel="icon" type="image/svg+xml" sizes="any" href="%s">' . PHP_EOL, esc_url(home_url('/foundry.svg')));
+    };
+    foreach (['wp_head', 'login_head', 'admin_head'] as $hook) {
+        add_action($hook, $defaultIcons, 100);
+    }
+
     /* ---- Login ---- */
     add_filter('login_headerurl', static fn(): string => home_url('/'));
     add_filter('login_headertext', static fn(): string => get_bloginfo('name'));
