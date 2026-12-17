@@ -32,7 +32,7 @@ PACKAGES="wp-plugin/ejemplo:^1.0"   # composer require (separados por espacios)
 DEV_PACKAGES=""                     # composer require --dev
 ```
 
-**`settings.conf`**: variables con el prefijo del módulo (`SHOP_*`…) y su valor por defecto, comentadas. `enable` las añade una vez al final de `foundry.conf`, bajo `# --- Módulo <nombre> ---`, para que se ajusten por cliente.
+**`settings.conf`**: variables con el prefijo del módulo (`SHOP_*`…) y su valor por defecto, comentadas. `enable` las añade una vez al final de `foundry.conf`, bajo `# --- Módulo <nombre> ---`, para que se ajusten por cliente. Las que ya trae el manifiesto (por ejemplo, de Wivero) no se repiten: manda su valor.
 
 **`files/`**: `files/web/app/mu-plugins/foundry-ejemplo.php` acaba en `web/app/mu-plugins/foundry-ejemplo.php`. Si el destino ya existe, no se pisa: se avisa cuando es distinto.
 
@@ -86,6 +86,14 @@ Instala Elementor (gratuito) y Hello Elementor, y el mu-plugin `foundry-elemento
 
 - **Tema.** Si ya usas uno propio, no lo cambia. Para uno nuevo, haz un tema hijo de `hello-elementor`.
 - **Páginas por código.** `builder.php` crea páginas con funciones cortas (`foundry_el_section`, `foundry_el_heading`…), editables después en Elementor. No pisa las que alguien haya editado. El ejemplo está en la cabecera del fichero.
+
+### `multilingual`: varios idiomas
+
+Instala Polylang. El idioma principal es `LOCALE` y los extra van en `MULTILINGUAL_LOCALES` (`foundry.conf`, por defecto `en_US`), separados por espacios. `provision.sh` instala sus traducciones, da de alta los idiomas que falten y asigna el principal al contenido que aún no tiene idioma. Cada página se traduce aparte desde el editor; los idiomas extra van en `/en/…` y el principal, sin prefijo.
+
+- **Repetible.** Nunca borra un idioma ni cambia el principal si ya hay idiomas: eso se decide en *Idiomas* del panel. Quitar un idioma de `MULTILINGUAL_LOCALES` no lo quita de la web.
+- **Con `shop`.** Avisa: productos, carrito y checkout quedan en el idioma principal. Traducirlos requiere Polylang for WooCommerce, que es de pago.
+- **Sin redirecciones** por el idioma del navegador: cada URL muestra siempre el mismo idioma.
 
 ### `shop`: tienda WooCommerce para España
 

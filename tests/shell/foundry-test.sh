@@ -51,6 +51,9 @@ read -ra wp <<<"${WP:?}"
 EOF
 printf '%s\n' '# Ajustes del módulo demo' 'DEMO_COLOR="azul"' >"${REPO}/modules/demo/settings.conf"
 echo 'DESCRIPTION="Otro"' >"${REPO}/modules/otro/module.conf"
+mkdir -p "${REPO}/modules/previo"
+echo 'DESCRIPTION="Con ajustes que puede traer el manifiesto"' >"${REPO}/modules/previo/module.conf"
+printf '%s\n' '# Ajustes del módulo previo' 'PREVIO_IDIOMAS="en_US"' 'PREVIO_OTRO="si"' >"${REPO}/modules/previo/settings.conf"
 echo 'del módulo' >"${REPO}/modules/otro/files/web/existente.txt"
 mkdir -p "${REPO}/web" && echo 'del cliente' >"${REPO}/web/existente.txt"
 
@@ -180,6 +183,13 @@ expect "no pisa un fichero existente distinto y avisa" \
   bash -c "test \"\$(cat '${REPO}/web/existente.txt')\" = 'del cliente' && grep -q 'ya existe y es distinto' <<<\"\$1\"" _ "${OUT}"
 expect "un módulo sin paquetes no llama a Composer" bash -c "! grep -q composer '${CALLS}'"
 expect "MODULES acumula los módulos" grep -qx 'MODULES="demo otro"' "${REPO}/foundry.conf"
+echo "PREVIO_IDIOMAS='fr_FR'" >>"${REPO}/foundry.conf"
+foundry module enable previo
+expect "un ajuste que ya trae el manifiesto no se repite" test "$(grep -c '^PREVIO_IDIOMAS=' "${REPO}/foundry.conf")" -eq 1
+expect "y conserva su valor" grep -qx "PREVIO_IDIOMAS='fr_FR'" "${REPO}/foundry.conf"
+expect "los que no trae sí se añaden" grep -qx 'PREVIO_OTRO="si"' "${REPO}/foundry.conf"
+foundry config
+expect "el manifiesto sigue siendo válido" test "${RC}" -eq 0
 foundry module enable nada
 expect "rechaza un módulo que no existe" bash -c "test $RC -ne 0 && grep -q 'No existe el módulo' <<<\"\$1\"" _ "${OUT}"
 foundry module enable '../bin'

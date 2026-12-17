@@ -118,7 +118,7 @@ jobs:
       matrix:
         # Cada variante activa sus módulos antes de instalar: el sitio base
         # sigue probándose tal cual y cada módulo con su propio smoke.
-        modules: ['', 'shop', 'elementor']
+        modules: ['', 'shop', 'elementor', 'multilingual']
     services:
       db:
         image: mariadb:11.8

@@ -94,8 +94,16 @@ add_settings() {
     echo "  = ajustes de $1 en foundry.conf"
     return 0
   fi
+  # Lo que ya trae el manifiesto (p. ej. de Wivero) manda: esas claves no se repiten.
+  local line key
   printf '\n%s\n' "${marker}" >>"${FOUNDRY_CONF}"
-  cat "${settings}" >>"${FOUNDRY_CONF}"
+  while IFS= read -r line || [[ -n "${line}" ]]; do
+    key="${line%%=*}"
+    if [[ "${line}" =~ ^[A-Z][A-Z0-9_]*= ]] && grep -q "^${key}=" "${FOUNDRY_CONF}"; then
+      continue
+    fi
+    printf '%s\n' "${line}" >>"${FOUNDRY_CONF}"
+  done <"${settings}"
   echo "  + ajustes de $1 en foundry.conf (revísalos)"
 }
 
