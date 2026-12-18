@@ -118,7 +118,7 @@ jobs:
       matrix:
         # Cada variante activa sus módulos antes de instalar: el sitio base
         # sigue probándose tal cual y cada módulo con su propio smoke.
-        modules: ['', 'shop', 'elementor', 'multilingual', 'bookings', 'members']
+        modules: ['', 'shop', 'elementor', 'multilingual', 'bookings', 'members', 'payments']
     services:
       db:
         image: mariadb:11.8
@@ -166,6 +166,9 @@ jobs:
         if: matrix.modules != ''
         run: |
           for m in $CI_MODULES; do bin/foundry module enable "$m"; done
+          # Enlaces ficticios: el smoke comprueba la página sin abrirlos.
+          sed -i -e 's|^PAYMENTS_ONE_OFF_URL=""|PAYMENTS_ONE_OFF_URL="https://buy.stripe.com/test_ci"|' \
+            -e 's|^PAYMENTS_DONATION_URL=""|PAYMENTS_DONATION_URL="https://donate.stripe.com/ci"|' foundry.conf
           bin/foundry config
 
       - name: Build de producción
@@ -232,6 +235,13 @@ jobs:
       - name: Accesos de prueba (members)
         if: contains(matrix.modules, 'members')
         run: modules/members/tests/access.sh "$SITE_URL"
+
+      - name: Enlaces de prueba ocultos en producción (payments)
+        if: contains(matrix.modules, 'payments')
+        run: |
+          html="$(WP_ENV=production wp eval 'echo do_blocks(get_page_by_path("pagos")->post_content);')"
+          grep -q 'donate.stripe.com/ci' <<<"$html"
+          ! grep -q 'test_ci' <<<"$html" || { echo "::error::enlace de prueba visible en producción"; exit 1; }
 
       - name: Log del servidor
         if: failure()

@@ -117,6 +117,17 @@ Instala Polylang. El idioma principal es `LOCALE` y los extra van en `MULTILINGU
 - **Con `shop`.** Avisa: productos, carrito y checkout quedan en el idioma principal. Traducirlos requiere Polylang for WooCommerce, que es de pago.
 - **Sin redirecciones** por el idioma del navegador: cada URL muestra siempre el mismo idioma.
 
+### `payments`: pagos, cuotas y donaciones
+
+Sin plugin: cada botón lleva a un enlace de pago ([Payment Links](https://docs.stripe.com/payment-links)) que el cliente crea en su cuenta de Stripe. La web no guarda claves ni recibe datos de tarjetas. Los enlaces van en `foundry.conf` y son públicos: `PAYMENTS_ONE_OFF_URL` (pago suelto), `PAYMENTS_RECURRING_URL` (cuota), `PAYMENTS_DONATION_URL` (importe libre) y `PAYMENTS_PORTAL_URL` (gestionar la cuota). Rellena solo los que use.
+
+- **Sin enlaces aún.** `/pagos/` (`/payments/` si `LOCALE` no es español) y `/gracias/` quedan en borrador. Al ponerlos, `bin/foundry provision` las publica, salvo que alguien haya editado el borrador. Después se llevan desde el panel.
+- **Volver a la web.** En Stripe, en *Después del pago* de cada enlace, indica la dirección de `/gracias/`. No se indexa.
+- **Enlaces de prueba** (`test_`). Valen en local y staging; en producción sus botones no se muestran.
+- **La web no se entera del pago.** Los cobros, recibos y bajas se consultan en Stripe. Pagar una cuota no da acceso al área privada de `members`.
+- **Donaciones mensuales.** Stripe no admite importe libre periódico: crea una cuota por importe.
+- **Textos legales.** Añade Stripe a la política de privacidad, y las condiciones de pago, cancelación y desistimiento: las redacta la asesoría del cliente.
+
 ### `shop`: tienda WooCommerce para España
 
 Instala WooCommerce y el mu-plugin `foundry-shop.php`, que quita el asistente, el marketplace, las sugerencias, las promociones y el seguimiento de uso. `provision.sh` aplica en cada `ddev setup`:

@@ -107,7 +107,7 @@ ddev setup
 
 Al terminar abre el panel. **Apunta la contraseña del administrador**: se muestra una sola vez. La web queda en `https://mi-cliente.ddev.site`.
 
-**4. Activa módulos**, solo si los necesitas y siempre después de `ddev setup`. `shop` añade una tienda WooCommerce configurada para España; `elementor`, el editor visual Elementor; `multilingual`, varios idiomas con Polylang; `bookings`, reservas de citas, y `members`, un área privada ([modules/](modules/README.md)):
+**4. Activa módulos**, solo si los necesitas y siempre después de `ddev setup`. `shop` añade una tienda WooCommerce configurada para España; `elementor`, el editor visual Elementor; `multilingual`, varios idiomas con Polylang; `bookings`, reservas de citas; `members`, un área privada, y `payments`, pagos con enlaces de Stripe ([modules/](modules/README.md)):
 
 ```bash
 bin/foundry module enable shop
@@ -127,6 +127,10 @@ bin/foundry module enable bookings
 
 ```bash
 bin/foundry module enable members
+```
+
+```bash
+bin/foundry module enable payments
 ```
 
 **5. Guarda el punto de partida** en el repo del cliente (créalo antes, vacío y privado):
