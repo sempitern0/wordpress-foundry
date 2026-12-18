@@ -21,3 +21,7 @@ if (! defined('ABSPATH')) {
 if (! defined('PLL_COOKIE')) {
     define('PLL_COOKIE', false);
 }
+
+// Sin saltar al asistente de Polylang tras activarlo: durante 30 segundos la
+// redirección cortaba cualquier `wp plugin …` con código 0 y sin hacer nada.
+add_filter('pre_transient_pll_activation_redirect', static fn(): int => 0);

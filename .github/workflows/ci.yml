@@ -198,6 +198,11 @@ jobs:
           bin/foundry language
           for plugin in $(wp plugin list --status=inactive --field=name); do wp plugin activate "$plugin"; done
           wp plugin list --fields=name,status
+          # Un plugin que redirige a su asistente al activarse corta los siguientes
+          # `wp plugin activate` con código 0. Se mira sin cargar el panel.
+          inactive="$(wp eval 'require_once ABSPATH . "wp-admin/includes/plugin.php";
+            echo implode(" ", array_diff(array_keys(get_plugins()), get_option("active_plugins")));')"
+          test -z "$inactive" || { echo "::error::plugins sin activar: $inactive"; exit 1; }
           for p in foundry-hardening two-factor limit-login-attempts-reloaded; do
             wp plugin list --status=must-use --field=name | grep -qx "$p" \
               || { echo "::error::mu-plugin $p no cargado"; exit 1; }
