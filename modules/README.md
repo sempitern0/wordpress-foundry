@@ -96,6 +96,19 @@ Instala Simply Schedule Appointments (gratuito). La primera vez crea un servicio
 - **Datos personales.** Las citas guardan nombre y correo en la base de datos del sitio. Inclúyelo en la política de privacidad.
 - **Pruebas.** `tests/booking.sh <url>` hace una reserva real con la API del formulario. Crea citas: nunca contra producción.
 
+### `members`: área privada
+
+Instala Members (gratuito) y el mu-plugin `foundry-members.php`. La primera vez crea los niveles de `MEMBERS_ROLES` (`foundry.conf`, separados por comas: `Socio, Junta directiva`) y la página `/area-privada/` (`/members-area/` si `LOCALE` no es español), visible para todos ellos.
+
+- **Proteger una página.** Elige en el editor qué niveles la ven. Las páginas hijas heredan los permisos, salvo que tengan los suyos.
+- **Quién entra.** El visitante va al login y vuelve a la página; una cuenta sin ese nivel recibe un 403. Los socios no ven el panel, solo su perfil.
+- **Altas.** Las hace el equipo en *Usuarios*. El registro público sigue cerrado.
+- **Sin fugas.** Lo protegido no sale en la API REST, el buscador, los feeds, el sitemap ni la meta descripción. El **título** sí puede verse en menús y listados de páginas.
+- **Los archivos no se protegen.** Un PDF de la biblioteca de medios se abre sin sesión si se conoce su enlace: no subas ahí documentos confidenciales.
+- **Repetible.** Solo configura la primera vez. Después, niveles, permisos y página se llevan desde el panel, y lo que se renombre o borre no se vuelve a crear.
+- **Límites.** Sin cuotas, caducidad ni registro abierto.
+- **Pruebas.** `WP="ddev wp" tests/access.sh <url>` entra con varias cuentas y busca fugas. Crea usuarios: nunca contra producción.
+
 ### `multilingual`: varios idiomas
 
 Instala Polylang. El idioma principal es `LOCALE` y los extra van en `MULTILINGUAL_LOCALES` (`foundry.conf`, por defecto `en_US`), separados por espacios. `provision.sh` instala sus traducciones, da de alta los idiomas que falten y asigna el principal al contenido que aún no tiene idioma. Cada página se traduce aparte desde el editor; los idiomas extra van en `/en/…` y el principal, sin prefijo.

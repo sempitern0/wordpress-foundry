@@ -20,6 +20,7 @@
   "modules": {
     "bookings": "Reservas de citas con Simply Schedule Appointments: una persona, sin cobro online",
     "elementor": "Elementor (gratuito) con Hello Elementor: sin telemetría, sin IA y sin Google Fonts",
+    "members": "Área privada con Members: niveles de acceso por rol, sin registro abierto ni cuotas",
     "multilingual": "Web en varios idiomas con Polylang: una página por idioma y URLs /en/…",
     "shop": "Tienda WooCommerce para España: IVA, envío, transferencia y contra reembolso"
   }

@@ -118,7 +118,7 @@ jobs:
       matrix:
         # Cada variante activa sus módulos antes de instalar: el sitio base
         # sigue probándose tal cual y cada módulo con su propio smoke.
-        modules: ['', 'shop', 'elementor', 'multilingual', 'bookings']
+        modules: ['', 'shop', 'elementor', 'multilingual', 'bookings', 'members']
     services:
       db:
         image: mariadb:11.8
@@ -228,6 +228,10 @@ jobs:
       - name: Reserva de prueba (bookings)
         if: contains(matrix.modules, 'bookings')
         run: modules/bookings/tests/booking.sh "$SITE_URL"
+
+      - name: Accesos de prueba (members)
+        if: contains(matrix.modules, 'members')
+        run: modules/members/tests/access.sh "$SITE_URL"
 
       - name: Log del servidor
         if: failure()
