@@ -35,5 +35,9 @@ add_action('admin_menu', static function (): void {
     remove_submenu_page('woocommerce', 'wc-addons');
 }, PHP_INT_MAX);
 
+// Sin saltar al asistente tras activar la tienda. Además de molestar, la redirección
+// cortaba el siguiente `wp plugin activate` con código 0 y sin activar el plugin.
+add_filter('woocommerce_prevent_automatic_wizard_redirect', '__return_true');
+
 // Sin seguimiento de uso, aunque alguien lo active en los ajustes.
 add_filter('pre_option_woocommerce_allow_tracking', static fn(): string => 'no');
