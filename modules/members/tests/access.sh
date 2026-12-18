@@ -68,7 +68,7 @@ for path in "/?s=${secret}&feed=rss2" "/?rest_route=/wp/v2/pages/${child}" "/?re
 done
 link="${url#"${BASE}"}"
 check "El buscador no delata la página" "$("${CURL[@]}" -L "${BASE}/?s=${secret}" | grep -A3 'wp-block-post-title\|entry-title' | grep -c "${link}")" "0"
-check "Ni el sitemap" "$("${CURL[@]}" -L "${BASE}/sitemap.xml" | grep -c "${link}")" "0"
+check "Ni el sitemap" "$("${CURL[@]}" -L "${BASE}/sitemap.xml" | grep '<loc>' | grep -cF "${link}")" "0"
 
 echo "Socio (${role})"
 session "${role}"
