@@ -30,7 +30,8 @@ with tempfile.TemporaryDirectory() as work:
         run("--set", setting, ok=False)
     manifest = f"CONTRACT='1'\nSTACK='{stack}'\nSITE_NAME='cafe-sur'\nSITE_TITLE='Café'\n"
     for bad in [manifest + "DOMAIN='a.es'\nDOMAIN='b.es'", manifest + "HOME='/tmp'",
-                manifest.replace("'1'", "'4'"), manifest.replace(stack, "otro")]:
+                manifest.replace("'1'", "'4'"), manifest.replace(stack, "otro"),
+                manifest + "MULTILINGUAL_LOCALES='francés'"]:
         run("--manifest", "-", text=bad, ok=False)
         assert not dest.exists()
     assert run("--title", title)["created"]
@@ -43,8 +44,10 @@ with tempfile.TemporaryDirectory() as work:
         cwd=dest, text=True) == title
     run(ok=False)
     dest = Path(work) / "importado"
-    manifest += ("MODULES='shop elementor'\n" if stack == "wordpress" else
+    manifest += ("MODULES='shop multilingual'\nMULTILINGUAL_LOCALES='fr_FR de_DE'\n" if stack == "wordpress" else
                  "FORM_ENDPOINT='https://forms.example.org/contact'\n")
     assert run("--manifest", "-", text=manifest)["name"] == "cafe-sur"
     assert "SITE_TITLE='Café'" in (dest / "foundry.conf").read_text()
+    if stack == "wordpress":
+        assert "MULTILINGUAL_LOCALES='fr_FR de_DE'" in (dest / "foundry.conf").read_text()
 print(f"{stack}: alta independiente e importación correctas")

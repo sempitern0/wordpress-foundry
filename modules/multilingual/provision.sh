@@ -12,8 +12,7 @@ warn() { printf '\033[1;33m!! %s\033[0m\n' "$*" >&2; }
 die() { printf '\033[1;31mxx %s\033[0m\n' "$*" >&2; exit 1; }
 
 primary="${LOCALE:-en_US}"
-read -ra extra <<<"${MULTILINGUAL_LOCALES-en_US}"
-[[ ${#extra[@]} -gt 0 ]] || die "MULTILINGUAL_LOCALES está vacío: pon al menos un idioma extra (p. ej. en_US)"
+read -ra extra <<<"${MULTILINGUAL_LOCALES:-en_US}"
 for locale in "${extra[@]}"; do
   [[ "${locale}" =~ ^[a-z]{2,3}(_[A-Z]{2})?(_[a-z]+)?$ ]] ||
     die "MULTILINGUAL_LOCALES: '${locale}' no válido (p. ej. en_US)"

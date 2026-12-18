@@ -111,7 +111,7 @@ Instala Members (gratuito) y el mu-plugin `foundry-members.php`. La primera vez 
 
 ### `multilingual`: varios idiomas
 
-Instala Polylang. El idioma principal es `LOCALE` y los extra van en `MULTILINGUAL_LOCALES` (`foundry.conf`, por defecto `en_US`), separados por espacios. `provision.sh` instala sus traducciones, da de alta los idiomas que falten y asigna el principal al contenido que aún no tiene idioma. Cada página se traduce aparte desde el editor; los idiomas extra van en `/en/…` y el principal, sin prefijo.
+Instala Polylang. El idioma principal es `LOCALE` y los extra van en `MULTILINGUAL_LOCALES` (`foundry.conf`, por defecto `en_US`), separados por espacios. Es el único ajuste de módulo que está en `contract.json`: Wivero puede enviarlo en el manifiesto. `provision.sh` instala sus traducciones, da de alta los idiomas que falten y asigna el principal al contenido que aún no tiene idioma. Cada página se traduce aparte desde el editor; los idiomas extra van en `/en/…` y el principal, sin prefijo.
 
 - **Repetible.** Nunca borra un idioma ni cambia el principal si ya hay idiomas: eso se decide en *Idiomas* del panel. Quitar un idioma de `MULTILINGUAL_LOCALES` no lo quita de la web.
 - **Con `shop`.** Avisa: productos, carrito y checkout quedan en el idioma principal. Traducirlos requiere Polylang for WooCommerce, que es de pago.

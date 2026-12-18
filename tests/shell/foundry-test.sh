@@ -154,6 +154,18 @@ for sample in "SITE_NAME|mi-web|Mi_Web" "DOMAIN|pepe.es|https://pepe.es" "ADMIN_
   expect "${key}: misma regla en contract.json y en el código" test "${same}" = true
 done
 
+# Los idiomas extra los valida su módulo; `WP=true` hace que WP-CLI no haga nada.
+locales() { WP=true LOCALE=es_ES MULTILINGUAL_LOCALES="$1" bash "${SRC}/modules/multilingual/provision.sh" >/dev/null 2>&1; }
+same=true
+for value in "fr_FR de_DE" "ca" "de_DE_formal pt_PT" "francés" "fr_FR,de_DE" "fr-FR"; do
+  json="$(jq -r --arg v "${value}" '.fields.MULTILINGUAL_LOCALES.pattern as $p | $v | test($p)' "${contract}")"
+  [[ "$(locales "${value}" && echo true || echo false)" == "${json}" ]] || same=false
+done
+expect "MULTILINGUAL_LOCALES: misma regla en contract.json y en el módulo" test "${same}" = true
+expect "y puede ir vacío" locales ""
+expect "pero no repetir un idioma" bash -c '! "$@"' _ env WP=true LOCALE=es_ES MULTILINGUAL_LOCALES="fr_FR fr_FR" bash "${SRC}/modules/multilingual/provision.sh"
+expect "ni el principal" bash -c '! "$@"' _ env WP=true LOCALE=es_ES MULTILINGUAL_LOCALES="fr_FR es_ES" bash "${SRC}/modules/multilingual/provision.sh"
+
 for key in DOMAIN ADMIN_USER ADMIN_EMAIL BRAND_COLOR BRAND_ACCENT TIMEZONE PERMALINKS; do conf "${key}" ""; done
 foundry config
 expect "los datos opcionales pueden ir vacíos" test "${RC}" -eq 0

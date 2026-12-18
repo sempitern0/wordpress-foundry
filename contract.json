@@ -15,7 +15,8 @@
     "TIMEZONE": { "pattern": "^[A-Za-z_]+(/[A-Za-z0-9_+-]+)*$" },
     "LANGUAGES": { "pattern": "^(1|2|3\\+)$" },
     "PERMALINKS": { "pattern": "^/[A-Za-z0-9%_/-]*$" },
-    "MODULES": { "pattern": "^([a-z][a-z0-9-]*( [a-z][a-z0-9-]*)*)?$" }
+    "MODULES": { "pattern": "^([a-z][a-z0-9-]*( [a-z][a-z0-9-]*)*)?$" },
+    "MULTILINGUAL_LOCALES": { "pattern": "^[a-z]{2,3}(_[A-Z]{2})?(_[a-z]+)?( [a-z]{2,3}(_[A-Z]{2})?(_[a-z]+)?)*$" }
   },
   "modules": {
     "bookings": "Reservas de citas con Simply Schedule Appointments: una persona, sin cobro online",
