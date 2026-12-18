@@ -18,6 +18,7 @@
     "MODULES": { "pattern": "^([a-z][a-z0-9-]*( [a-z][a-z0-9-]*)*)?$" }
   },
   "modules": {
+    "bookings": "Reservas de citas con Simply Schedule Appointments: una persona, sin cobro online",
     "elementor": "Elementor (gratuito) con Hello Elementor: sin telemetría, sin IA y sin Google Fonts",
     "multilingual": "Web en varios idiomas con Polylang: una página por idioma y URLs /en/…",
     "shop": "Tienda WooCommerce para España: IVA, envío, transferencia y contra reembolso"

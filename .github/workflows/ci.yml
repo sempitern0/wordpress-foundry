@@ -118,7 +118,7 @@ jobs:
       matrix:
         # Cada variante activa sus módulos antes de instalar: el sitio base
         # sigue probándose tal cual y cada módulo con su propio smoke.
-        modules: ['', 'shop', 'elementor', 'multilingual']
+        modules: ['', 'shop', 'elementor', 'multilingual', 'bookings']
     services:
       db:
         image: mariadb:11.8
@@ -224,6 +224,10 @@ jobs:
         run: |
           product="$(wp wc product create --name='Producto CI' --regular_price=12.10 --user=admin --porcelain)"
           modules/shop/tests/order.sh "$SITE_URL" "$product"
+
+      - name: Reserva de prueba (bookings)
+        if: contains(matrix.modules, 'bookings')
+        run: modules/bookings/tests/booking.sh "$SITE_URL"
 
       - name: Log del servidor
         if: failure()

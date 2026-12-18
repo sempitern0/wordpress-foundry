@@ -87,6 +87,15 @@ Instala Elementor (gratuito) y Hello Elementor, y el mu-plugin `foundry-elemento
 - **Tema.** Si ya usas uno propio, no lo cambia. Para uno nuevo, haz un tema hijo de `hello-elementor`.
 - **Páginas por código.** `builder.php` crea páginas con funciones cortas (`foundry_el_section`, `foundry_el_heading`…), editables después en Elementor. No pisa las que alguien haya editado. El ejemplo está en la cabecera del fichero.
 
+### `bookings`: reservas de citas
+
+Instala Simply Schedule Appointments (gratuito). La primera vez crea un servicio y la página `/reservar/` (`/book/` si `LOCALE` no es español) con los ajustes de `foundry.conf`: `BOOKINGS_SERVICE`, `BOOKINGS_DURATION` (minutos), `BOOKINGS_DAYS` (1 lunes … 7 domingo) y `BOOKINGS_HOURS` (`09:00-14:00 16:00-19:00`). Usa la zona horaria del sitio y `BRAND_ACCENT`.
+
+- **Repetible.** Solo configura la primera vez. Después, cambiar `BOOKINGS_*` no tiene efecto: servicios, horarios, avisos y la página se llevan desde el panel, y lo que se renombre o borre no se vuelve a crear.
+- **Límites.** La versión gratuita es para una sola persona y no cobra al reservar. Equipos, señales y pagos requieren una licencia.
+- **Datos personales.** Las citas guardan nombre y correo en la base de datos del sitio. Inclúyelo en la política de privacidad.
+- **Pruebas.** `tests/booking.sh <url>` hace una reserva real con la API del formulario. Crea citas: nunca contra producción.
+
 ### `multilingual`: varios idiomas
 
 Instala Polylang. El idioma principal es `LOCALE` y los extra van en `MULTILINGUAL_LOCALES` (`foundry.conf`, por defecto `en_US`), separados por espacios. `provision.sh` instala sus traducciones, da de alta los idiomas que falten y asigna el principal al contenido que aún no tiene idioma. Cada página se traduce aparte desde el editor; los idiomas extra van en `/en/…` y el principal, sin prefijo.
