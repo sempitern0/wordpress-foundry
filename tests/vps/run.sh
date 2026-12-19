@@ -289,7 +289,12 @@ expect "restore-test (restaura y comprueba en una BD temporal)" quiet backup-res
 
 # --- 7. Fallo real ------------------------------------------------------------
 step "7. Copia con la base de datos parada"
+http_code / >/dev/null # la portada queda en la caché
 on_vps ': >/var/log/hook.log; mariadb-admin shutdown'
+sleep 61 # caduca
+expect "sin base de datos, la portada sale de la última copia" test "$(http_code /)" = 200
+expect "y así lo dice X-Cache" grep -qi '^x-cache: STALE' < <(curl -skI -4 "${SITE_URL}/")
+expect "una página sin copia da 500 con el aviso propio" bash -c '[[ "$1" == *"Volvemos enseguida"*500 ]]' _ "$(curl -sk -4 -w '%{http_code}' "${SITE_URL}/?sin-copia=1")"
 quiet backup-run-fail vps foundry-backup run cliente
 rc=$?
 expect "termina con error" test "${rc}" -ne 0
@@ -302,6 +307,16 @@ mariadb_back() {
     test "$(http_code /)" = 200
 }
 expect "MariaDB vuelve a arrancar y la web responde" mariadb_back
+
+# --- 7. Fallos y abusos -------------------------------------------------------
+step "7. PHP parado y peticiones insistentes"
+many() { for _ in $(seq 1 "$2"); do http_code "$1"; echo; done; }
+expect "insistir en el acceso acaba en 429" grep -q 429 < <(many /wp/wp-login.php 30)
+expect "también con la dirección codificada" grep -q 429 < <(many /wp/wp-%6cogin.php 30)
+expect "las páginas no tienen ese límite" test "$(many '/?sin-limite=1' 30 | sort -u)" = 200
+on_vps 'pkill -o php-fpm; sleep 2'
+expect "con PHP parado, una página sin copia enseña el aviso" bash -c '[[ "$1" == *"Volvemos enseguida"*502 ]]' _ "$(curl -sk -4 -w '%{http_code}' "${SITE_URL}/?sin-copia=2")"
+expect "y la portada sigue en pie" test "$(http_code /)" = 200
 
 # --- 8. Limpieza --------------------------------------------------------------
 if [[ "${KEEP}" == true ]]; then

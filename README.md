@@ -273,6 +273,7 @@ Para reactivar algo en un cliente concreto, crea un mu-plugin propio (`web/app/m
 - **Textos legales**, si `LOCALE` es español: borradores del aviso legal y de la política de privacidad, acordes con lo que trae la plantilla. Lo que va entre `[corchetes]` lo da el cliente, y **los revisa su asesoría** antes de publicarlos.
 - **Marca** (`foundry-branding.php`): login y panel con el logo y los colores del cliente, sin avisos de WordPress.
 - **Rendimiento**: fotos JPEG servidas en WebP y `<head>` sin emojis ni enlaces inútiles.
+- **Si algo falla**: el formulario avisa cuando no hay conexión o el servidor no contesta, sin perder el texto. Si se cae la base de datos o PHP, nginx sirve la última copia de cada página; si no la tiene, se ve `web/app/unavailable.html`. Cambia ahí el texto o los colores por cliente.
 
 Para cambiar algo en un cliente, añade el filtro en `web/app/mu-plugins/cliente.php`:
 

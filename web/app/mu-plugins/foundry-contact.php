@@ -3,7 +3,7 @@
 /**
  * Plugin Name:  Foundry Contact
  * Description:  Contact Form 7: carga solo donde hay un formulario, trampa antispam en todos y enlace a la política de privacidad.
- * Version:      1.0.0
+ * Version:      1.1.0
  * Author:       sempitern0
  * License:      MIT
  */
@@ -27,6 +27,39 @@ function foundry_contact_assets(): bool
 }
 add_filter('wpcf7_load_js', 'foundry_contact_assets');
 add_filter('wpcf7_load_css', 'foundry_contact_assets');
+
+// Contact Form 7 se queda en «enviando», sin decir nada, si no hay conexión o el servidor
+// no contesta. El texto escrito sigue en el formulario.
+add_action('wpcf7_enqueue_scripts', static function (): void {
+    $text = str_starts_with(determine_locale(), 'es')
+        ? 'No se ha podido enviar. Comprueba tu conexión y vuelve a intentarlo: lo que has escrito sigue aquí.'
+        : 'Your message could not be sent. Check your connection and try again: your text is still here.';
+    wp_add_inline_script('contact-form-7', 'const foundryUnsent = ' . wp_json_encode($text) . ';' . <<<'JS'
+const foundryShowUnsent = (form) => {
+    form.wpcf7.status = 'failed'; // si sigue en «submitting», no deja reenviar
+    form.dataset.status = 'failed';
+    form.classList.remove('submitting');
+    form.classList.add('failed');
+    form.querySelectorAll('.wpcf7-response-output').forEach((box) => { box.textContent = foundryUnsent; });
+    const live = form.closest('.wpcf7').querySelector('.screen-reader-response [role=status]');
+    if (live) live.textContent = foundryUnsent;
+};
+document.addEventListener('submit', (event) => {
+    if (navigator.onLine || !event.target.matches('.wpcf7 > form') || !event.target.wpcf7) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    foundryShowUnsent(event.target);
+}, true);
+// Sin red o con un error del servidor (429, 502…), el envío del plugin acaba en una promesa
+// rechazada que nadie atiende: un objeto con «code» o la propia respuesta.
+window.addEventListener('unhandledrejection', ({ reason }) => {
+    const unsent = reason instanceof Response
+        ? reason.url.includes('contact-form-7')
+        : ['fetch_error', 'invalid_json'].includes(reason?.code);
+    if (unsent) document.querySelectorAll('.wpcf7 > form[data-status=submitting]').forEach(foundryShowUnsent);
+});
+JS);
+});
 
 add_filter('wpcf7_form_elements', static function (string $html): string {
     // En cuanto la política de privacidad esté publicada, el formulario la enlaza.
